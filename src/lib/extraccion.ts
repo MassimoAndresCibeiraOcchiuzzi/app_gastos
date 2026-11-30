@@ -3,7 +3,7 @@ import {
   CATEGORIAS_SUGERIBLES,
   resolverCategoria,
 } from "./categorias";
-import { redondearCentavos } from "./formato";
+import { parseImporteBanco, redondearCentavos } from "./formato";
 
 /** Lo que le pedimos a Claude por cada consumo del resumen. */
 export type ItemExtraido = {
@@ -14,8 +14,17 @@ export type ItemExtraido = {
    */
   fecha: string;
   descripcion: string;
-  /** Importe del consumo, siempre positivo. */
+  /**
+   * Importe en pesos CON SIGNO: negativo es un crédito (devolución,
+   * bonificación, "CR IVA"…). Sale del texto que copió la IA
+   * (`monto_texto`, ver `parsearRespuesta`), nunca de palabras clave.
+   */
   monto: number;
+  /**
+   * El número de comprobante de la línea tal como figura ("578843*",
+   * "156359K"), o null si no tiene: los cargos del banco no llevan.
+   */
+  comprobante?: string | null;
   /**
    * El rubro que sugirió la IA ("Comida", "Transporte", una propia…), ya
    * validado contra las categorías del usuario: si no existía, "Otros".
@@ -198,8 +207,8 @@ export type Ajuste = { neto: number; lineas: LineaImpuesto[] };
 
 /** El aporte de una línea al neto: los impuestos suman, las devoluciones restan. */
 function aporteAlNeto(item: ItemExtraido): number {
-  const magnitud = Math.abs(item.monto);
-  return esDevolucion(item.descripcion) ? -magnitud : magnitud;
+  // El signo ya viene decidido por `parsearRespuesta` (del texto del importe).
+  return item.monto;
 }
 
 /**
@@ -256,12 +265,11 @@ export function clasificarItems(
 /**
  * Traduce un ítem del modelo a los campos que se van a guardar.
  *
- * Entra como **egreso**, salvo que la descripción sea una devolución o un
- * reintegro ("DEVOLUCION COMPRA ZARA", "REINTEGRO PROMO"): eso es un crédito,
- * y como egreso sumaría en vez de restar. Va como **ingreso** y no como
- * egreso negativo porque en la base sólo el ajuste de impuestos puede ser
- * negativo. El signo del modelo no se usa (se le pide todo en positivo): un
- * negativo suelto no alcanza para fabricar un ingreso. El tipo sigue siendo
+ * Entra como **egreso**, salvo que el monto sea negativo (un crédito: el
+ * importe del resumen traía "-", como una devolución de un comercio). Como
+ * egreso sumaría en vez de restar, así que va como **ingreso**, en positivo:
+ * en la base sólo el ajuste de impuestos puede ser negativo. El signo lo
+ * decidió `parsearRespuesta` con el texto del importe. El tipo sigue siendo
  * editable en la tabla.
  *
  * La categoría es el rubro que sugirió la IA, ya validado por
@@ -279,7 +287,7 @@ export function aCamposGuardables(item: ItemExtraido): {
   return {
     descripcion: item.descripcion,
     monto: Math.abs(item.monto).toFixed(2),
-    tipo: esDevolucion(item.descripcion) ? "ingreso" : "egreso",
+    tipo: item.monto < 0 ? "ingreso" : "egreso",
     categoria: item.categoria.trim() || CATEGORIA_POR_DEFECTO,
   };
 }
@@ -299,9 +307,35 @@ export type TotalResumen = { pesos: number | null; dolares: number | null };
 
 export const TOTAL_VACIO: TotalResumen = { pesos: null, dolares: null };
 
+/**
+ * Una línea que la IA devolvió pero cuyo importe no tiene el formato del banco
+ * ("1.234,56" con o sin "-"). No se importa: se avisa, porque falta en el
+ * total y el checksum no va a cerrar.
+ */
+export type Ilegible = { fecha: string; descripcion: string; montoTexto: string };
+
 export type ResultadoExtraccion =
-  | { ok: true; items: ItemExtraido[]; totalResumen: TotalResumen }
+  | {
+      ok: true;
+      items: ItemExtraido[];
+      totalResumen: TotalResumen;
+      ilegibles: Ilegible[];
+    }
   | { ok: false; error: string };
+
+/**
+ * El importe con signo a partir del texto que copió la IA. El signo sale del
+ * "-" del texto. Sólo si el texto no trae signo y la descripción dice
+ * devolución o reintegro ("DEV.IMP.", "DEVOLUCION ZARA"), se toma como
+ * crédito: es el respaldo por si la IA perdió el "-". null si el texto no
+ * tiene el formato del banco.
+ */
+export function montoConSigno(montoTexto: string, descripcion: string): number | null {
+  const valor = parseImporteBanco(montoTexto);
+  if (valor === null) return null;
+  if (valor < 0) return valor; // el texto trae el "-"
+  return esDevolucion(descripcion) ? -valor : valor;
+}
 
 /** Number finito y positivo, o null. Cualquier otra cosa se descarta. */
 function montoOpcional(valor: unknown): number | null {
@@ -352,24 +386,34 @@ export function parsearRespuesta(
       : TOTAL_VACIO;
 
   const validos: ItemExtraido[] = [];
+  const ilegibles: Ilegible[] = [];
   for (const item of items) {
     if (typeof item !== "object" || item === null) continue;
-    const { fecha, descripcion, monto, categoria_sugerida } = item as Record<
-      string,
-      unknown
-    >;
+    const { fecha, descripcion, monto_texto, comprobante, categoria_sugerida } =
+      item as Record<string, unknown>;
 
     if (typeof fecha !== "string") continue;
     if (typeof descripcion !== "string") continue;
-    if (typeof monto !== "number" || !Number.isFinite(monto)) continue;
+    if (typeof monto_texto !== "string") continue;
+
+    const monto = montoConSigno(monto_texto, descripcion);
+    if (monto === null) {
+      ilegibles.push({ fecha, descripcion: descripcion.trim(), montoTexto: monto_texto });
+      continue;
+    }
+    if (monto === 0) continue; // una línea en $0 no suma nada
 
     validos.push({
       fecha,
       descripcion: descripcion.trim(),
       monto,
+      comprobante:
+        typeof comprobante === "string" && comprobante.trim() !== ""
+          ? comprobante.trim()
+          : null,
       categoria: resolverCategoria(categoria_sugerida, categoriasValidas),
     });
   }
 
-  return { ok: true, items: validos, totalResumen };
+  return { ok: true, items: validos, totalResumen, ilegibles };
 }

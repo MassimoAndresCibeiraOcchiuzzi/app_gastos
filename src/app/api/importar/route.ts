@@ -204,7 +204,7 @@ export async function POST(request: NextRequest) {
       ? [
           {
             type: "text",
-            text: mensajeConTexto(extraido.texto, incluirImpuestos, categorias),
+            text: mensajeConTexto(extraido.texto, categorias),
           },
         ]
       : [
@@ -216,7 +216,7 @@ export async function POST(request: NextRequest) {
               data: Buffer.from(bytes).toString("base64"),
             },
           },
-          { type: "text", text: promptExtraccion(incluirImpuestos, categorias) },
+          { type: "text", text: promptExtraccion(categorias) },
         ];
 
     // 7. Claude.
@@ -262,6 +262,13 @@ export async function POST(request: NextRequest) {
     if (!resultado.ok) {
       console.error("[importar] no se pudo parsear la respuesta de la IA");
       return error(resultado.error, 422);
+    }
+
+    if (resultado.ilegibles.length > 0) {
+      console.warn(
+        `[importar] ${resultado.ilegibles.length} líneas con importe ilegible:`,
+        resultado.ilegibles.map((i) => i.montoTexto),
+      );
     }
 
     if (resultado.items.length === 0) {
@@ -312,6 +319,9 @@ export async function POST(request: NextRequest) {
         descartados,
         metodo,
         totalResumen: resultado.totalResumen,
+        // Líneas con un importe que no tiene el formato del banco: no se
+        // importan y la revisión las muestra, porque faltan en el total.
+        ilegibles: resultado.ilegibles,
         incluirImpuestos,
         // Vuelve con la confirmación: se registra recién si se importa.
         hash,

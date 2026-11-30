@@ -23,6 +23,7 @@ import {
   TOTAL_VACIO,
   type Ajuste,
   type Descartado,
+  type Ilegible,
   type ItemExtraido,
   type Metodo,
   type TotalResumen,
@@ -175,6 +176,8 @@ export default function ImportarPdf({
   const [ajuste, setAjuste] = useState<Ajuste | null>(null);
   const [metodo, setMetodo] = useState<Metodo>("texto");
   const [totalResumen, setTotalResumen] = useState<TotalResumen>(TOTAL_VACIO);
+  /** Líneas que la IA devolvió con un importe ilegible: no se importan. */
+  const [ilegibles, setIlegibles] = useState<Ilegible[]>([]);
   const [mesResumen, setMesResumen] = useState(mesPorDefecto);
   // Arranca en "Tarjeta": es el medio de pago del resumen. El rubro va en la
   // categoría de cada fila. Se puede cambiar (p. ej. "Visa", "Mastercard").
@@ -281,6 +284,7 @@ export default function ImportarPdf({
       setHash(typeof cuerpo?.hash === "string" ? cuerpo.hash : null);
       setMetodo(cuerpo?.metodo === "vision" ? "vision" : "texto");
       setTotalResumen((cuerpo?.totalResumen ?? TOTAL_VACIO) as TotalResumen);
+      setIlegibles(Array.isArray(cuerpo?.ilegibles) ? (cuerpo.ilegibles as Ilegible[]) : []);
       setEstado("revisando");
     } catch (err) {
       // No llegó ni a haber respuesta: red caída o, muy común, el navegador
@@ -407,6 +411,7 @@ export default function ImportarPdf({
     setHash(null);
     setAvisoDuplicado(null);
     setTotalResumen(TOTAL_VACIO);
+    setIlegibles([]);
     setCuenta(CUENTA_IMPORTACION);
     setError(null);
     setEstado("vacio");
@@ -808,6 +813,29 @@ export default function ImportarPdf({
             La fecha de compra queda abajo de cada fila, sólo como referencia;
             si cambiás una a mano, cambiar el mes ya no la pisa.
           </p>
+
+          {ilegibles.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-xs"
+            >
+              <p className="font-medium text-amber-700 dark:text-amber-400">
+                {ilegibles.length === 1
+                  ? "Una línea tiene un importe que no pudimos leer y no se importa:"
+                  : `${ilegibles.length} líneas tienen un importe que no pudimos leer y no se importan:`}
+              </p>
+              <ul className="mt-1 opacity-80">
+                {ilegibles.map((l, i) => (
+                  <li key={i}>
+                    {l.descripcion} · “{l.montoTexto}”
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 opacity-60">
+                Faltan en el total. Si son reales, cargalas a mano desde Movimientos.
+              </p>
+            </div>
+          )}
 
           <Checksum
             totalImportado={totalADebitar(incluidas)}
