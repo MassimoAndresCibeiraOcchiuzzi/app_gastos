@@ -37,6 +37,11 @@ export type ItemExtraido = {
   regla?: string;
   /** El comercio fue marcado como gasto fijo antes: la casilla viene tildada. */
   esFijo?: boolean;
+  /**
+   * Aviso para la fila de revisión cuando la clasificación no es segura (sin
+   * comprobante, o comprobante + palabra del banco). Ver `clasificarItems`.
+   */
+  aviso?: string;
 };
 
 /**
@@ -181,6 +186,53 @@ export function motivoDeImpuesto(descripcion: string): string | null {
   return buscarClave(descripcion, IMPUESTOS);
 }
 
+/**
+ * Cargos y créditos del banco que no son impuestos: comisiones,
+ * bonificaciones, el IVA sobre ellas, intereses, punitorios y seguros. Por
+ * palabra completa, como el resto: "COMIS." coincide, "MERPAGO*COMISA" no.
+ */
+export const CARGOS_BANCO = [
+  "CR IVA",
+  "DB IVA",
+  // BONIFIC antes que COMIS: en "BONIFIC. COMIS." el motivo que se muestra
+  // es la primera que coincide, y es una bonificación, no una comisión.
+  "BONIFIC",
+  "COMIS",
+  "INTERES",
+  "INTERESES",
+  "PUNITORIO",
+  "PUNITORIOS",
+  "SEGURO",
+] as const;
+
+/**
+ * La palabra que marca la línea como cargo o crédito del banco (un impuesto
+ * o un cargo de `CARGOS_BANCO`), o null. Es la señal de RESPALDO: la
+ * principal es el comprobante (ver `clasificarItems`).
+ */
+export function motivoDeCargoBancario(descripcion: string): string | null {
+  return buscarClave(descripcion, IMPUESTOS) ?? buscarClave(descripcion, CARGOS_BANCO);
+}
+
+/** El formato de un comprobante de consumo: 6 dígitos y, opcional, una letra o "*". */
+const FORMATO_COMPROBANTE = /^\d{6}[A-Z*]?$/;
+
+/**
+ * ¿La línea trae un comprobante de consumo creíble? Tiene que tener el
+ * formato y aparecer literalmente en el texto del PDF: así uno que la IA
+ * inventó no convierte un cargo del banco en consumo.
+ *
+ * `textoPdf` null es el camino de visión (PDF escaneado, sin texto): ahí no
+ * hay contra qué verificar y alcanza con el formato.
+ */
+export function tieneComprobante(item: ItemExtraido, textoPdf: string | null): boolean {
+  const c = item.comprobante;
+  if (typeof c !== "string" || !FORMATO_COMPROBANTE.test(c)) return false;
+  return textoPdf === null || textoPdf.includes(c);
+}
+
+export const AVISO_SIN_COMPROBANTE = "Sin comprobante: revisá si es un cargo del banco";
+
 /** Un crédito a favor (de impuesto o de comercio): resta en vez de sumar. */
 export function esDevolucion(descripcion: string): boolean {
   return buscarClave(descripcion, DEVOLUCIONES) !== null;
@@ -212,19 +264,28 @@ function aporteAlNeto(item: ItemExtraido): number {
 }
 
 /**
- * Reparte lo que devolvió el modelo en consumos, ajuste de impuestos y ruido.
+ * Reparte lo que devolvió el modelo en consumos, ajuste del banco y ruido.
  *
- * El ruido (saldos, pagos, totales) siempre se descarta. Los impuestos y
- * percepciones se netean en un solo `ajuste` — y sólo si `incluirImpuestos`
- * es true; si no, van al mismo montón que el ruido. Los descartados se
- * devuelven en vez de tirarse: explican por qué el checksum puede no cerrar.
+ * 1. Ruido (saldos, pagos, totales): siempre se descarta. Va primero:
+ *    "TOTAL CONSUMOS E IIBB" es un subtotal, no un impuesto.
+ * 2. Comprobante válido (ver `tieneComprobante`) → consumo. Si además
+ *    coincide con una palabra del banco, gana el comprobante y la fila lleva
+ *    un aviso.
+ * 3. Sin comprobante (o uno inválido o que no está en el PDF) y con palabra
+ *    del banco → cargo o crédito del banco: se netea CON SU SIGNO en un solo
+ *    `ajuste`, si `incluirImpuestos` es true; si no, se descarta.
+ * 4. Sin comprobante y sin palabra del banco → caso ambiguo: entra como
+ *    consumo (no al ajuste), con el aviso "Sin comprobante". El checksum
+ *    muestra si quedó mal.
  *
- * El orden importa: primero ruido, después impuestos. "TOTAL CONSUMOS" tiene
- * que ganarle a cualquier coincidencia de impuesto en la misma línea.
+ * Los descartados se devuelven en vez de tirarse: explican por qué el
+ * checksum puede no cerrar.
  */
 export function clasificarItems(
   items: ItemExtraido[],
   incluirImpuestos: boolean,
+  /** El texto que sacó unpdf del PDF; null en el camino de visión. */
+  textoPdf: string | null = null,
 ): {
   consumos: ItemExtraido[];
   ajuste: Ajuste | null;
@@ -241,17 +302,33 @@ export function clasificarItems(
       continue;
     }
 
-    const impuesto = motivoDeImpuesto(item.descripcion);
-    if (impuesto !== null) {
+    const cargo = motivoDeCargoBancario(item.descripcion);
+
+    if (tieneComprobante(item, textoPdf)) {
+      consumos.push(
+        cargo === null
+          ? item
+          : {
+              ...item,
+              aviso: `Tiene comprobante pero dice “${cargo}”: revisá si es un cargo del banco`,
+            },
+      );
+      continue;
+    }
+
+    // Un comprobante inválido o que no está en el PDF se trata como si no hubiera.
+    const sinComprobante = { ...item, comprobante: null };
+
+    if (cargo !== null) {
       if (incluirImpuestos) {
         lineas.push({ descripcion: item.descripcion, monto: aporteAlNeto(item) });
       } else {
-        descartados.push({ ...item, motivo: impuesto });
+        descartados.push({ ...sinComprobante, motivo: cargo });
       }
       continue;
     }
 
-    consumos.push(item);
+    consumos.push({ ...sinComprobante, aviso: AVISO_SIN_COMPROBANTE });
   }
 
   const neto = redondearCentavos(lineas.reduce((acc, l) => acc + l.monto, 0));

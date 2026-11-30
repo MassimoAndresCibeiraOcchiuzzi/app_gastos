@@ -303,9 +303,12 @@ export async function POST(request: NextRequest) {
     // veces igual se cuela algo. Acá se clasifica por código, con la respuesta
     // ya en la mano, respetando el toggle: los impuestos se importan sólo si
     // estaba tildado; si no, van al mismo montón que los saldos y pagos.
+    // El texto del PDF sirve para verificar que cada comprobante exista de
+    // verdad (no inventado). En el camino de visión no hay texto: null.
     const { consumos, ajuste, descartados } = clasificarItems(
       conReglas,
       incluirImpuestos,
+      extraido?.texto ?? null,
     );
 
     // Aunque el filtro haya descartado todo, se muestra la revisión: las

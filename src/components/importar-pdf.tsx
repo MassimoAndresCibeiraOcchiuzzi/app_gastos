@@ -74,6 +74,8 @@ type Fila = {
    * destildada, al final, para re-incluirla si el filtro se equivocó.
    */
   motivoDescarte?: string;
+  /** Aviso de la clasificación ("Sin comprobante: …"), para revisar la fila. */
+  aviso?: string;
 };
 
 type Estado =
@@ -108,6 +110,7 @@ function aFila(item: ItemExtraido, id: number, fechaImputacion: string): Fila {
     recordar: true,
     fijo: item.esFijo === true,
     fijoSugerido: item.esFijo === true,
+    aviso: item.aviso,
   };
 }
 
@@ -543,6 +546,12 @@ export default function ImportarPdf({
             </>
           )}
         </p>
+
+        {fila.aviso && (
+          <p className="mt-1 pl-[26px] text-[11px] text-amber-700 dark:text-amber-400">
+            {fila.aviso}
+          </p>
+        )}
 
         {!fila.esAjuste && admiteFijo(fila.tipo, fila.categoria) && (
           <label className="mt-1.5 ml-[26px] flex cursor-pointer items-start gap-2 text-xs">
