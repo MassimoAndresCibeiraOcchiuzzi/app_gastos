@@ -325,40 +325,46 @@ impuestos. La categoría de cada fila se puede cambiar en la tabla de revisión.
 
 ### Qué se extrae y qué no
 
-Los **consumos** se importan siempre: una transacción por línea, con su comercio
-como descripción, la categoría por rubro que sugirió la IA, cuenta `"Tarjeta"` y
-tipo egreso. Si el modelo devolviera
-un consumo con monto negativo, `aCamposGuardables` lo toma en valor absoluto.
-La excepción son las **devoluciones y reintegros de comercios** ("DEVOLUCION
-COMPRA ZARA", "REINTEGRO PROMO SUPERMERCADO"): son créditos, así que entran
-como **ingreso**, con el rubro del comercio (como egreso sumarían en vez de restar; y como egreso negativo
-no pueden, porque en la base sólo el ajuste de impuestos puede ser negativo).
+La IA devuelve, por cada línea en **pesos**: fecha, descripción, `comprobante`
+(o null) y `monto_texto`, el importe **copiado como texto, con su "-"** (por
+ejemplo `"7.028,93-"`). El código lo convierte con `parseImporteBanco` (punto
+de miles, coma decimal, "-" final o inicial = negativo) y **el signo sale del
+texto**, nunca de palabras clave: `esDevolucion` sólo es el respaldo si el texto
+no trae signo. Un importe que no tiene ese formato no se importa y la revisión
+lo muestra como ilegible. Lo que está sólo en dólares no se extrae.
 
-Los **impuestos y percepciones** (IIBB, PERCEP/PERCEPCION, IVA RG, DB.RG,
-IMP. LEY, y sus devoluciones: DEV.IMP, DEVOLUCION IMPUESTO, REINTEGRO IVA…)
-dependen de un **toggle** que el
-usuario tilda antes de subir el PDF, `default destildado`:
+Cada línea se clasifica (`clasificarItems` en `src/lib/extraccion.ts`):
 
-- **Destildado** (comportamiento base): no se importan. Quedan como diferencia
-  en el checksum; el usuario decide si carga una transacción a mano.
-- **Tildado**: la app netea todas esas líneas (impuestos suman, devoluciones
-  restan) en **un único ítem de ajuste**:
-  - Descripción `Ajustes impuestos y percepciones tarjeta`.
-  - Categoría `Ajustes tarjeta` — una categoría aparte, no se mezcla con los
-    gastos reales.
-  - Tipo **siempre egreso** (bloqueado en la tabla).
-  - Monto = el neto, que **puede ser negativo** cuando las devoluciones superan
-    a las percepciones (junio: 14.356,64 − 31.554,03 = −17.197,39). Un egreso
-    negativo resta de los egresos del mes sin tocar los ingresos.
-  - Es una sola fila, editable en monto/fecha e incluible/excluible. No se
-    descompone en las líneas individuales; el desplegable muestra el detalle.
+1. **Ruido** (saldos, pagos, totales: `EXCLUSIONES`): se descarta siempre.
+2. **Comprobante válido** (`^\d{6}[A-Z*]?$`) que aparece como token suelto en
+   el texto del PDF → **consumo**. Si además dice una palabra del banco, gana
+   el comprobante y la fila lleva un aviso. Que tenga que estar en el texto
+   descarta un comprobante inventado por la IA, también si coincide con un
+   pedazo de otro número.
+3. Sin comprobante (o uno inválido o que no está en el PDF) y con una
+   **palabra del banco** (`IMPUESTOS` + `CARGOS_BANCO`: CR IVA, DB IVA,
+   BONIFIC, COMIS, INTERES/ES, PUNITORIO/S, SEGURO) → **cargo o crédito del
+   banco**: se netea con su signo en el ajuste.
+4. Sin comprobante y sin palabra del banco → **consumo con aviso** "Sin
+   comprobante: revisá si es un cargo del banco". El checksum muestra si quedó
+   mal.
 
-Con el ajuste incluido, los egresos del mes coinciden **exactos** con el
-SALDO ACTUAL / DEBITAREMOS del resumen, y los ingresos no se ven afectados.
+En el camino de visión (PDF escaneado) no hay texto contra el cual verificar:
+alcanza con el formato del comprobante.
 
-El flag viaja en el `FormData` del POST a `/api/importar`, elige la variante del
-prompt (`promptExtraccion(incluirImpuestos)`) y el reparto en el servidor
-(`clasificarItems(items, incluirImpuestos)`, que devuelve `ajuste: {neto, lineas}`).
+Los **consumos** entran como egreso, con su categoría por rubro y cuenta
+`"Tarjeta"`. Un consumo con "-" (devolución de un comercio) entra como
+**ingreso** en positivo: en la base sólo el ajuste puede ser negativo.
+
+Los **cargos y créditos del banco** (comisiones, bonificaciones, DB/CR IVA,
+IIBB, IVA RG, DB.RG, DEV.IMP., intereses, punitorios, seguros) se netean
+**siempre** en **un único ítem de ajuste**:
+- Descripción `Ajustes impuestos y percepciones tarjeta`, categoría
+  `Ajustes tarjeta`, tipo **siempre egreso** (bloqueado en la tabla).
+- Monto = el neto, que **puede ser negativo** cuando los créditos superan a
+  los cargos. Un egreso negativo resta de los egresos del mes sin tocar los
+  ingresos.
+- Las líneas repetidas se suman las veces que aparecen: son cargos reales.
 
 **Monto negativo:** lo decide el servidor, nunca el cliente. `validarTransaccion`
 sólo lo acepta si la fila es un egreso de la categoría `Ajustes tarjeta`
@@ -371,47 +377,50 @@ total es la suma de las porciones que sí se dibujan, no el egreso total del mes
 El resumen mensual y las barras sí usan el egreso total (con el ajuste restado),
 que es el número real debitado.
 
-La aritmética del resumen (saldos, pagos, totales) queda afuera siempre, por
-**dos vías independientes**:
+Las palabras se comparan por **palabra completa**, en MAYÚSCULAS y sin tildes.
+Las palabras consecutivas se comparan pegadas, así `DEV. IMP.`, `DEV.IMP` y
+`DEVIMP` caen en la misma bolsa, pero nunca coincide un pedazo de palabra:
+`COMIS` no agarra "MERPAGO*COMISARIA" ni `SEGURO` agarra "SEGUROLA SA".
 
-1. **El prompt** se lo pide al modelo.
-2. **La clasificación en el servidor** (`clasificarItems` en `src/lib/extraccion.ts`)
-   lo verifica sobre la respuesta ya recibida, antes de mandarla al navegador.
-   El prompt es una sugerencia; la clasificación es la garantía.
+### Saldos, pago y validación
 
-Compara por **palabra completa**, en MAYÚSCULAS y sin tildes, contra
-`EXCLUSIONES` (ruido puro) e `IMPUESTOS`. Las palabras consecutivas se comparan
-pegadas, así `DEV. IMP.`, `DEV.IMP` y `DEVIMP` caen en la misma bolsa (cada
-banco puntúa distinto), pero nunca coincide un pedazo de palabra: `PERCEP` no
-agarra "PERCEPTRON" ni `SALDO ACTUAL` agarra "SALDO ACTUALIZADO". Por eso cada
-variante va escrita en la lista (`PERCEP`, `PERCEPCION`, `PERCEPCIONES`), y
-`DEVOLUCION` / `REINTEGRO` sólo cuentan como impuesto junto al nombre del
-impuesto (`DEVOLUCION IMPUESTO`, `REINTEGRO IVA`).
+`src/lib/saldos.ts` lee con **código** (sin IA) del texto de unpdf:
+- `SALDO ANTERIOR`: el primer número de su línea (el segundo es de dólares).
+- `SALDO ACTUAL $`: el número que sigue a "$".
+- `SU PAGO EN PESOS`: con un token `TC…`, el **bruto** es el número antes del
+  TC y el **aplicado** el que sigue (el último número es de la columna de
+  dólares); sin TC, bruto = aplicado. Varias líneas se suman.
 
-### Checksum (informativo)
+Con eso:
+- **Pesos usados para pagar dólares** = bruto − aplicado. El banco usó esa
+  parte del pago para la deuda en dólares y la vuelve a cobrar en pesos: **se
+  importa** como una línea más (Ajustes tarjeta, egreso, siempre tildada), con
+  un aviso de cómo cargar los dólares a mano.
+- **Saldo no cubierto** = saldo anterior − bruto: lo no pagado del resumen
+  anterior (o, negativo, lo pagado de más). **No se importa nunca**: ya se
+  registró el mes pasado.
 
-La respuesta trae `totalResumen: { pesos, dolares }`, que el modelo saca de la
-línea `DEBITAREMOS DE SU C.A. ... LA SUMA DE` o, si no está, de `SALDO ACTUAL`.
-El prompt le prohíbe explícitamente usar `TOTAL CONSUMOS DE [nombre]`: es un
-subtotal parcial de una tarjeta adicional, antes de impuestos.
+La validación (`src/lib/checksum.ts`) es:
 
-La pantalla de revisión compara ese número contra la suma de las filas marcadas
-(egresos menos ingresos) y avisa en ámbar si no coinciden, con la diferencia
-exacta. Los montos se leen con `parsearMonto`, la misma función que usa el
-servidor al guardar, así un "1.234,56" corregido a mano suma lo mismo en los dos
-lados. Con el toggle de impuestos **tildado** y todas las filas marcadas, la
-diferencia da $0. Con el toggle destildado la diferencia son los impuestos que
-quedaron afuera, y el aviso sugiere tildarlo o cargar una transacción a mano.
+    movimientos importados + pesos para dólares == SALDO ACTUAL − saldo no cubierto
+
+La revisión muestra cada término y la diferencia. Si es mayor a $0,01,
+"Confirmar e importar" queda **deshabilitado** hasta tildar "Revisé la
+diferencia, importar igual" (vale para esa diferencia: si cambia, hay que
+volver a revisar). Los montos de las filas se leen con `parsearMonto`, la misma
+función que usa el servidor al guardar.
+
+Si los saldos no se pueden leer (camino de visión, u otro formato), no hay
+línea de dólares y se avisa; la validación usa como **respaldo** el total que
+leyó la IA (`total_resumen`), también avisado. Nunca se arma una línea con
+números leídos por la IA.
 
 Las dos monedas van por separado: los consumos en dólares **no** se importan ni
 se convierten, y el total en dólares se muestra sólo como referencia.
 
-Lo descartado no se tira en silencio: la route lo devuelve en `descartados`
-(con fecha y monto) y la pantalla lo muestra al final como **filas destildadas y
-editables**, con el motivo de cada exclusión. Si el filtro se equivocó, se tilda
-y entra como cualquier otra. "Marcar todas" no las incluye, para no importar
-saldos y pagos de a montón. Para agregar o sacar palabras, editá `EXCLUSIONES` /
-`IMPUESTOS`.
+Lo descartado (saldos, pagos, totales) no se tira en silencio: la route lo
+devuelve en `descartados` y la pantalla lo muestra al final como **filas
+destildadas y editables**, con el motivo. "Marcar todas" no las incluye.
 
 **Resúmenes repetidos:** la route calcula el SHA-256 del PDF y lo busca en
 `resumenes_importados` antes de gastar nada. Si ya está, responde 409 y la
@@ -423,14 +432,20 @@ Si la tabla no existe o la búsqueda falla, se importa sin el aviso.
 
 ### Qué fecha se guarda
 
-**La del mes en que pagás el resumen, no la de la compra.** Una cuota 3 de 6 se
-compró hace meses pero la plata sale este mes, así que imputarla a la fecha de
-compra desordenaría todos los meses.
+**El día 1 del mes de cierre del resumen, no la de la compra.** Una cuota 3 de
+6 se compró hace meses pero entra en este resumen, así que imputarla a la fecha
+de compra desordenaría todos los meses.
 
-Antes de subir el PDF elegís el **mes del resumen** (por defecto, el actual).
-Todas las filas se cargan con el día 1 de ese mes. La fecha de compra original
-que extrae la IA se muestra debajo de cada fila como referencia y la indicación
-de cuota queda dentro de la descripción (`SMARTPHONE XYZ - Cuota 03/06`).
+El **mes del resumen** se completa solo al analizar el PDF: el código lee la
+fecha que sigue a `CIERRE ACTUAL` (`leerMesCierre` en `src/lib/saldos.ts`,
+acepta `26/11/26`, `26.11.2026` y `26 Nov 26`) y precarga ese mes. Sigue siendo
+editable; si lo elegiste a mano antes de analizar, se respeta y la revisión
+avisa si no coincide con el cierre. Si no encuentra la fecha, lo dice y deja el
+mes como estaba. Todas las filas se cargan con el día 1 de ese mes. En la
+revisión, el campo de fecha lo dibuja el navegador: en Chrome en inglés el 1 de
+noviembre se ve "11/01/2026". La fecha de compra original que extrae la IA se
+muestra debajo de cada fila como referencia (`dd/mm/aaaa`) y la indicación de
+cuota queda dentro de la descripción (`SMARTPHONE XYZ - Cuota 03/06`).
 
 La fecha sigue siendo editable por fila. Si la cambiás a mano, esa fila queda
 marcada y cambiar el mes del resumen ya no la pisa; hay un enlace para
@@ -525,7 +540,7 @@ El corazón de la app: un ingreso o egreso por fila.
 | Columna | Tipo | Para qué |
 | --- | --- | --- |
 | `id` | `uuid` | Clave primaria (autogenerada). |
-| `fecha` | `date` | Entre 2000 y 2100 (`check`). Fecha imputada. En un alta manual es la que elegís; en un import es el **día 1 del mes en que pagás el resumen** (ver [Qué fecha se guarda](#qué-fecha-se-guarda)). |
+| `fecha` | `date` | Entre 2000 y 2100 (`check`). Fecha imputada. En un alta manual es la que elegís; en un import es el **día 1 del mes de cierre del resumen** (ver [Qué fecha se guarda](#qué-fecha-se-guarda)). |
 | `descripcion` | `text` | Texto libre: el comercio o el concepto. Hasta 200 caracteres (`check`). |
 | `monto` | `numeric(14,2)` | Importe, nunca 0. Positivo, salvo el ítem de ajuste de impuestos (egreso de "Ajustes tarjeta"), el único que puede ser negativo (`check`). |
 | `tipo` | `text` | `'ingreso'` o `'egreso'` (con `check`). |

@@ -23,12 +23,21 @@ import {
   TOTAL_VACIO,
   type Ajuste,
   type Descartado,
+  type Ilegible,
   type ItemExtraido,
   type Metodo,
   type TotalResumen,
 } from "@/lib/extraccion";
 import { admiteFijo, type PedidoFijo } from "@/lib/fijos";
 import { claveComercio, type PedidoRegla } from "@/lib/reglas";
+import { calcularChecksum, type Checksum } from "@/lib/checksum";
+import {
+  AVISO_SIN_PAGO,
+  AVISO_SIN_SALDOS,
+  DESCRIPCION_DOLARES,
+  type LineaDolares,
+  type SaldosResumen,
+} from "@/lib/saldos";
 import type { EntradaTransaccion } from "@/lib/validacion";
 
 const INPUT = CAMPO_COMPACTO;
@@ -37,7 +46,7 @@ const ETIQUETA = "text-[11px] font-medium opacity-60";
 type Fila = {
   id: number;
   incluir: boolean;
-  /** La que se guarda: el mes en que pagás el resumen. */
+  /** La que se guarda: el día 1 del mes de cierre del resumen. */
   fecha: string;
   /** La de la compra, sólo de referencia. En cuotas puede ser vieja. */
   fechaOriginal: string;
@@ -73,6 +82,13 @@ type Fila = {
    * destildada, al final, para re-incluirla si el filtro se equivocó.
    */
   motivoDescarte?: string;
+  /** Aviso de la clasificación ("Sin comprobante: …"), para revisar la fila. */
+  aviso?: string;
+  /**
+   * La línea "Pesos usados para pagar dólares" (pago bruto − aplicado). Es un
+   * ajuste como el de impuestos: egreso de "Ajustes tarjeta".
+   */
+  esDolares?: boolean;
 };
 
 type Estado =
@@ -85,7 +101,7 @@ type Estado =
   | "listo";
 
 /**
- * Lo que se guarda es el mes en que pagás el resumen, no la fecha de compra:
+ * Lo que se guarda es el mes de cierre del resumen, no la fecha de compra:
  * una cuota 3 de 6 se compró hace meses pero la plata sale ahora. La fecha
  * original queda a la vista como referencia.
  *
@@ -107,6 +123,7 @@ function aFila(item: ItemExtraido, id: number, fechaImputacion: string): Fila {
     recordar: true,
     fijo: item.esFijo === true,
     fijoSugerido: item.esFijo === true,
+    aviso: item.aviso,
   };
 }
 
@@ -157,6 +174,35 @@ function aFilaAjuste(ajuste: Ajuste, id: number, fechaImputacion: string): Fila 
   };
 }
 
+/**
+ * La línea de pesos usados para pagar dólares: un ajuste más, con el monto
+ * leído de la línea del pago. Siempre tildada.
+ */
+function aFilaDolares(
+  dolares: LineaDolares,
+  id: number,
+  fechaImputacion: string,
+): Fila {
+  return {
+    id,
+    incluir: true,
+    fecha: fechaImputacion,
+    fechaOriginal: fechaImputacion,
+    fechaEditada: false,
+    descripcion: DESCRIPCION_DOLARES,
+    monto: dolares.monto.toFixed(2),
+    tipo: "egreso",
+    categoria: CATEGORIA_AJUSTES,
+    categoriaInicial: CATEGORIA_AJUSTES,
+    recordar: false,
+    fijo: false,
+    fijoSugerido: false,
+    esAjuste: true,
+    esDolares: true,
+    aviso: dolares.aviso,
+  };
+}
+
 export default function ImportarPdf({
   mesPorDefecto,
   categoriasIniciales,
@@ -175,18 +221,36 @@ export default function ImportarPdf({
   const [ajuste, setAjuste] = useState<Ajuste | null>(null);
   const [metodo, setMetodo] = useState<Metodo>("texto");
   const [totalResumen, setTotalResumen] = useState<TotalResumen>(TOTAL_VACIO);
+  /** Líneas que la IA devolvió con un importe ilegible: no se importan. */
+  const [ilegibles, setIlegibles] = useState<Ilegible[]>([]);
+  /** Saldos leídos con código del PDF; null si no se pudieron leer. */
+  const [saldos, setSaldos] = useState<SaldosResumen | null>(null);
+  /** La diferencia que el usuario tildó como revisada (o null). */
+  const [revisadaEn, setRevisadaEn] = useState<number | null>(null);
   const [mesResumen, setMesResumen] = useState(mesPorDefecto);
+  /**
+   * Si el usuario eligió el mes a mano antes de analizar. Si no, al analizar
+   * se precarga con el mes del CIERRE ACTUAL que trae el PDF.
+   */
+  const [mesElegidoAMano, setMesElegidoAMano] = useState(false);
+  /** El mes de cierre leído del PDF ("YYYY-MM"), o null si no se encontró. */
+  const [mesCierre, setMesCierre] = useState<string | null>(null);
   // Arranca en "Tarjeta": es el medio de pago del resumen. El rubro va en la
   // categoría de cada fila. Se puede cambiar (p. ej. "Visa", "Mastercard").
   const [cuenta, setCuenta] = useState(CUENTA_IMPORTACION);
-  // Default destildado: no importar impuestos, que es el comportamiento base.
-  const [incluirImpuestos, setIncluirImpuestos] = useState(false);
   const [importadas, setImportadas] = useState(0);
   const [reglasGuardadas, setReglasGuardadas] = useState(0);
   const [, iniciar] = useTransition();
   const archivoRef = useRef<HTMLInputElement>(null);
 
   const incluidas = filas.filter((f) => f.incluir);
+  // La validación contra el resumen. Con diferencia, no se confirma hasta que
+  // el usuario tilde que la revisó. Lo tildado vale para ESA diferencia: si
+  // después cambia una fila y la diferencia cambia, hay que volver a revisar.
+  const checksum = calcularChecksum(totalADebitar(incluidas), saldos, totalResumen.pesos);
+  const diferenciaRevisada =
+    checksum.diferencia !== null && revisadaEn === checksum.diferencia;
+  const bloqueadoPorDiferencia = checksum.hayDiferencia && !diferenciaRevisada;
   const principales = filas.filter((f) => !f.motivoDescarte);
   const descartadas = filas.filter((f) => f.motivoDescarte);
   const mesOk = esMesValido(mesResumen);
@@ -219,7 +283,6 @@ export default function ImportarPdf({
 
     const datos = new FormData();
     datos.append("archivo", archivo);
-    datos.append("incluirImpuestos", String(incluirImpuestos));
     datos.append("confirmarDuplicado", String(confirmarDuplicado));
 
     try {
@@ -263,7 +326,15 @@ export default function ImportarPdf({
 
       const items = (cuerpo?.items ?? []) as ItemExtraido[];
       const ajusteResp = (cuerpo?.ajuste ?? null) as Ajuste | null;
-      const imputacion = primerDia(mesResumen);
+      // El mes: el del CIERRE ACTUAL del PDF, salvo que lo hayas elegido a mano.
+      const cierre =
+        typeof cuerpo?.mesCierre === "string" && esMesValido(cuerpo.mesCierre)
+          ? (cuerpo.mesCierre as string)
+          : null;
+      const mes = cierre && !mesElegidoAMano ? cierre : mesResumen;
+      setMesCierre(cierre);
+      setMesResumen(mes);
+      const imputacion = primerDia(mes);
 
       const descartadosResp = (cuerpo?.descartados ?? []) as Descartado[];
 
@@ -273,6 +344,10 @@ export default function ImportarPdf({
       if (ajusteResp) {
         nuevas.push(aFilaAjuste(ajusteResp, nuevas.length, imputacion));
       }
+      const dolaresResp = (cuerpo?.dolares ?? null) as LineaDolares | null;
+      if (dolaresResp) {
+        nuevas.push(aFilaDolares(dolaresResp, nuevas.length, imputacion));
+      }
       for (const d of descartadosResp) {
         nuevas.push(aFilaDescartada(d, nuevas.length, imputacion));
       }
@@ -281,6 +356,8 @@ export default function ImportarPdf({
       setHash(typeof cuerpo?.hash === "string" ? cuerpo.hash : null);
       setMetodo(cuerpo?.metodo === "vision" ? "vision" : "texto");
       setTotalResumen((cuerpo?.totalResumen ?? TOTAL_VACIO) as TotalResumen);
+      setIlegibles(Array.isArray(cuerpo?.ilegibles) ? (cuerpo.ilegibles as Ilegible[]) : []);
+      setSaldos((cuerpo?.saldos ?? null) as SaldosResumen | null);
       setEstado("revisando");
     } catch (err) {
       // No llegó ni a haber respuesta: red caída o, muy común, el navegador
@@ -311,6 +388,7 @@ export default function ImportarPdf({
   /** Cambiar el mes reimputa todas las filas menos las que tocaste a mano. */
   function cambiarMes(mes: string) {
     setMesResumen(mes);
+    setMesElegidoAMano(true);
     if (!esMesValido(mes)) return;
     const nueva = primerDia(mes);
     setFilas((fs) =>
@@ -344,9 +422,7 @@ export default function ImportarPdf({
    * deben entrar de a montón. Esas se tildan de a una. Desmarcar sí es todas.
    */
   function marcarTodas(incluir: boolean) {
-    setFilas((fs) =>
-      fs.map((f) => (incluir && f.motivoDescarte ? f : { ...f, incluir })),
-    );
+    setFilas((fs) => fs.map((f) => (incluir && f.motivoDescarte ? f : { ...f, incluir })));
   }
 
   function confirmar() {
@@ -407,6 +483,12 @@ export default function ImportarPdf({
     setHash(null);
     setAvisoDuplicado(null);
     setTotalResumen(TOTAL_VACIO);
+    setIlegibles([]);
+    setSaldos(null);
+    setRevisadaEn(null);
+    // Otro resumen, otro cierre: el próximo análisis vuelve a precargar el mes.
+    setMesElegidoAMano(false);
+    setMesCierre(null);
     setCuenta(CUENTA_IMPORTACION);
     setError(null);
     setEstado("vacio");
@@ -515,7 +597,9 @@ export default function ImportarPdf({
 
         <p className="mt-1.5 pl-[26px] text-[11px] opacity-50">
           {fila.esAjuste
-            ? "Neto de impuestos y percepciones del resumen"
+            ? fila.esDolares
+              ? "Parte del pago en pesos que el banco aplicó a la deuda en dólares"
+              : "Neto de impuestos y percepciones del resumen"
             : `Compra del ${formatearFechaNumerica(fila.fechaOriginal)}`}
           {fila.regla && fila.categoria === fila.categoriaInicial && (
             <span>{` · categoría por tu regla “${fila.regla}”`}</span>
@@ -538,6 +622,12 @@ export default function ImportarPdf({
             </>
           )}
         </p>
+
+        {fila.aviso && (
+          <p className="mt-1 pl-[26px] text-[11px] text-amber-700 dark:text-amber-400">
+            {fila.aviso}
+          </p>
+        )}
 
         {!fila.esAjuste && admiteFijo(fila.tipo, fila.categoria) && (
           <label className="mt-1.5 ml-[26px] flex cursor-pointer items-start gap-2 text-xs">
@@ -624,8 +714,9 @@ export default function ImportarPdf({
               className={`${INPUT} mt-1.5 max-w-[11rem]`}
             />
             <p className="mt-1.5 text-xs opacity-60">
-              El mes en que pagás este resumen. Todos los movimientos se van a
-              registrar ahí, no en la fecha de la compra original.
+              El mes de cierre del resumen. Al analizarlo se completa solo con
+              el CIERRE ACTUAL del PDF. Todos los movimientos se van a registrar
+              ahí, no en la fecha de la compra original.
             </p>
           </div>
 
@@ -648,24 +739,6 @@ export default function ImportarPdf({
               Hasta 4 MB. Nada se guarda hasta que lo confirmes.
             </p>
           </div>
-
-          <label className="flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              checked={incluirImpuestos}
-              onChange={(e) => setIncluirImpuestos(e.target.checked)}
-              disabled={formBloqueado}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-current"
-            />
-            <span className="text-sm">
-              Incluir impuestos y percepciones del resumen
-              <span className="block text-xs opacity-60">
-                IIBB, IVA RG, DB.RG y devoluciones. Se netean en un solo ítem de
-                ajuste. Con esto, el total importado coincide con lo que debita
-                el banco.
-              </span>
-            </span>
-          </label>
 
           <button
             type="submit"
@@ -802,17 +875,65 @@ export default function ImportarPdf({
               {mesOk ? nombreMes(mesResumen) : "el mes que elijas"}
             </span>
             .{" "}
-            {ajuste
-              ? "Los impuestos y percepciones van neteados en un solo ítem de ajuste."
-              : "Los impuestos y percepciones no se importan."}{" "}
+            {ajuste &&
+              "Los cargos y créditos del banco (comisiones, IVA, percepciones, devoluciones) van neteados en un solo ítem de ajuste. "}
             La fecha de compra queda abajo de cada fila, sólo como referencia;
             si cambiás una a mano, cambiar el mes ya no la pisa.
           </p>
 
-          <Checksum
-            totalImportado={totalADebitar(incluidas)}
+          {mesCierre === null ? (
+            <p className="-mt-2 text-xs text-amber-700 dark:text-amber-400">
+              No encontramos la fecha de CIERRE ACTUAL en el PDF: revisá que el
+              mes del resumen sea el de cierre.
+            </p>
+          ) : mesCierre !== mesResumen ? (
+            <p className="-mt-2 text-xs text-amber-700 dark:text-amber-400">
+              El resumen cierra en{" "}
+              <span className="first-letter:uppercase">{nombreMes(mesCierre)}</span>
+              , pero elegiste otro mes.
+            </p>
+          ) : null}
+
+          {saldos === null && (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-xs font-medium text-amber-700 dark:text-amber-400"
+            >
+              {AVISO_SIN_SALDOS}
+            </p>
+          )}
+
+          {ilegibles.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-xs"
+            >
+              <p className="font-medium text-amber-700 dark:text-amber-400">
+                {ilegibles.length === 1
+                  ? "Una línea tiene un importe que no pudimos leer y no se importa:"
+                  : `${ilegibles.length} líneas tienen un importe que no pudimos leer y no se importan:`}
+              </p>
+              <ul className="mt-1 opacity-80">
+                {ilegibles.map((l, i) => (
+                  <li key={i}>
+                    {l.descripcion} · “{l.montoTexto}”
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 opacity-60">
+                Faltan en el total. Si son reales, cargalas a mano desde Movimientos.
+              </p>
+            </div>
+          )}
+
+          <Validacion
+            movimientos={totalADebitar(incluidas.filter((f) => !f.esDolares))}
+            pesosParaDolares={totalADebitar(incluidas.filter((f) => f.esDolares))}
+            saldos={saldos}
             totalResumen={totalResumen}
-            incluirImpuestos={incluirImpuestos}
+            checksum={checksum}
+            revisada={diferenciaRevisada}
+            onRevisada={(r) => setRevisadaEn(r ? checksum.diferencia : null)}
           />
 
           {ajuste && (
@@ -862,9 +983,8 @@ export default function ImportarPdf({
                   Descartadas automáticamente ({descartadas.length})
                 </h3>
                 <p className="mt-0.5 text-xs opacity-60">
-                  El filtro las tomó por saldos, pagos o{" "}
-                  {incluirImpuestos ? "totales" : "impuestos y percepciones"} y
-                  no se importan. Si alguna es un consumo de verdad, tildala y
+                  El filtro las tomó por saldos, pagos o totales y no se
+                  importan. Si alguna es un consumo de verdad, tildala y
                   corregí lo que haga falta. &quot;Marcar todas&quot; no las
                   incluye.
                 </p>
@@ -880,7 +1000,10 @@ export default function ImportarPdf({
               type="button"
               onClick={confirmar}
               disabled={
-                estado === "guardando" || incluidas.length === 0 || !mesOk
+                estado === "guardando" ||
+                incluidas.length === 0 ||
+                !mesOk ||
+                bloqueadoPorDiferencia
               }
               className="rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background transition hover:opacity-90 active:scale-[.99] disabled:opacity-50 disabled:active:scale-100"
             >
@@ -928,90 +1051,166 @@ function totalADebitar(filas: Fila[]): number {
   return -neto(filas);
 }
 
-/** Un centavo de tolerancia, para no gritar por un redondeo. */
-const TOLERANCIA = 0.01;
+/** Una fila de la tabla de la validación: etiqueta a la izquierda, monto a la derecha. */
+function Renglon({
+  etiqueta,
+  monto,
+  fuerte = false,
+  nota,
+}: {
+  etiqueta: string;
+  monto: number;
+  fuerte?: boolean;
+  nota?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap justify-between gap-x-3 ${fuerte ? "font-medium" : ""}`}>
+      <span className={fuerte ? "" : "opacity-60"}>
+        {etiqueta}
+        {nota && <span className="block text-[11px] opacity-80">{nota}</span>}
+      </span>
+      <span className="tabular-nums">{formatearARS(monto)}</span>
+    </div>
+  );
+}
 
 /**
- * Compara lo que se va a importar contra lo que el banco debita.
- * Sin esto no hay forma de saber que faltó un consumo hasta que el mes cierra
- * mal. Los dólares van aparte: no se suman con los pesos.
+ * La validación de la importación, contra los saldos leídos con código del
+ * PDF (ver `calcularChecksum`):
+ *
+ *   movimientos + pesos para dólares == SALDO ACTUAL − saldo no cubierto
+ *
+ * Muestra cada término para que, si no cierra, se vea dónde. Si hay
+ * diferencia, el padre deja "Confirmar e importar" deshabilitado hasta que se
+ * tilde "Revisé la diferencia, importar igual". Los dólares van aparte: no se
+ * suman con los pesos.
  */
-function Checksum({
-  totalImportado,
+function Validacion({
+  movimientos,
+  pesosParaDolares,
+  saldos,
   totalResumen,
-  incluirImpuestos,
+  checksum,
+  revisada,
+  onRevisada,
 }: {
-  totalImportado: number;
+  /** Lo que suman las filas tildadas, sin la línea de pesos para dólares. */
+  movimientos: number;
+  /** La línea de pesos para dólares, si está tildada; si no, 0. */
+  pesosParaDolares: number;
+  saldos: SaldosResumen | null;
   totalResumen: TotalResumen;
-  incluirImpuestos: boolean;
+  checksum: Checksum;
+  revisada: boolean;
+  onRevisada: (revisada: boolean) => void;
 }) {
-  const esperado = totalResumen.pesos;
-
-  if (esperado === null) {
-    return (
-      <div className="rounded-xl border border-black/10 p-3 text-xs dark:border-white/15">
-        <div className="flex flex-wrap justify-between gap-x-3">
-          <span className="opacity-60">Total a importar</span>
-          <span className="tabular-nums">{formatearARS(totalImportado)}</span>
-        </div>
-        <p className="mt-2 opacity-50">
-          No pudimos leer el total del resumen (SALDO ACTUAL o DEBITAREMOS), así
-          que no hay con qué comparar. Revisá vos que no falte nada.
-        </p>
-        {totalResumen.dolares !== null && (
-          <p className="mt-1 opacity-50">
-            El resumen también debita {formatearUSD(totalResumen.dolares)}, que
-            no se importan.
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  const diferencia = redondearCentavos(totalImportado - esperado);
-  const coincide = Math.abs(diferencia) <= TOLERANCIA;
+  const { fuente, diferencia, hayDiferencia } = checksum;
+  const borde =
+    fuente === "ninguna"
+      ? "border-black/10 dark:border-white/15"
+      : hayDiferencia
+        ? "border-amber-500/50 bg-amber-500/5"
+        : "border-emerald-500/40";
 
   return (
-    <div
-      className={`rounded-xl border p-3 text-xs ${
-        coincide
-          ? "border-emerald-500/40"
-          : "border-amber-500/50 bg-amber-500/5"
-      }`}
-    >
-      <div className="flex flex-wrap justify-between gap-x-3">
-        <span className="opacity-60">Total a importar</span>
-        <span className="tabular-nums">{formatearARS(totalImportado)}</span>
-      </div>
-      <div className="mt-1 flex flex-wrap justify-between gap-x-3">
-        <span className="opacity-60">Total del resumen</span>
-        <span className="tabular-nums">{formatearARS(esperado)}</span>
-      </div>
-
-      {coincide ? (
-        <p className="mt-2 text-emerald-700 dark:text-emerald-400">
-          Coincide con lo que debita el banco.
-        </p>
-      ) : (
+    <div className={`flex flex-col gap-1 rounded-xl border p-3 text-xs ${borde}`}>
+      {saldos && (
         <>
-          <p
-            role="alert"
-            className="mt-2 font-medium text-amber-700 dark:text-amber-400"
-          >
-            Atención: la suma de lo importado no coincide con el total del
-            resumen. Diferencia: {formatearARS(Math.abs(diferencia))}{" "}
-            {diferencia > 0 ? "de más" : "de menos"}.
-          </p>
-          <p className="mt-1 opacity-60">
-            {incluirImpuestos
-              ? "Revisá que estén todas las líneas y que ninguna tenga el tipo o el monto cambiado. Si desmarcaste alguna a propósito, es normal que no cierre."
-              : "Suele ser por los impuestos y percepciones, que no se importan. Podés tildar “Incluir impuestos” y subir de nuevo, o cargar una transacción a mano desde Movimientos por esa diferencia."}
-          </p>
+          <Renglon etiqueta="Saldo anterior" monto={saldos.saldoAnterior} />
+          <Renglon
+            etiqueta="Pago"
+            monto={saldos.pagoBruto}
+            nota={
+              saldos.pagoAplicado !== saldos.pagoBruto
+                ? `aplicado a pesos: ${formatearARS(saldos.pagoAplicado)}`
+                : undefined
+            }
+          />
+          {saldos.saldoNoCubierto !== 0 && (
+            <Renglon
+              etiqueta={
+                saldos.saldoNoCubierto > 0
+                  ? "Saldo del resumen anterior no pagado"
+                  : "Saldo del resumen anterior pagado de más"
+              }
+              monto={saldos.saldoNoCubierto}
+              nota="ya registrado el mes pasado: no se importa"
+            />
+          )}
+          {!saldos.pagoEncontrado && (
+            <p className="font-medium text-amber-700 dark:text-amber-400">
+              {AVISO_SIN_PAGO}
+            </p>
+          )}
+          <hr className="my-1 border-black/10 dark:border-white/15" />
         </>
       )}
 
+      <Renglon etiqueta="Movimientos a importar" monto={movimientos} />
+      {pesosParaDolares !== 0 && (
+        <Renglon etiqueta="Pesos usados para pagar dólares" monto={pesosParaDolares} />
+      )}
+
+      {fuente === "saldos" && saldos && (
+        <>
+          <Renglon etiqueta="SALDO ACTUAL" monto={saldos.saldoActual} />
+          {saldos.saldoNoCubierto !== 0 && checksum.esperado !== null && (
+            <Renglon
+              etiqueta={
+                saldos.saldoNoCubierto > 0
+                  ? "SALDO ACTUAL menos lo no pagado"
+                  : "SALDO ACTUAL más lo pagado de más"
+              }
+              monto={checksum.esperado}
+            />
+          )}
+          <Renglon fuerte etiqueta="Diferencia" monto={diferencia ?? 0} />
+        </>
+      )}
+      {fuente === "ia" && checksum.esperado !== null && (
+        <>
+          <Renglon etiqueta="Total del resumen (leído por la IA)" monto={checksum.esperado} />
+          <Renglon fuerte etiqueta="Diferencia" monto={diferencia ?? 0} />
+          <p className="mt-1 opacity-60">
+            No pudimos leer los saldos con código: comparamos contra el total que
+            leyó la IA, que se puede equivocar.
+          </p>
+        </>
+      )}
+      {fuente === "ninguna" && (
+        <p className="mt-1 opacity-60">
+          Tampoco tenemos el total del resumen: no hay con qué comparar. Revisá vos
+          que no falte nada.
+        </p>
+      )}
+
+      {fuente !== "ninguna" &&
+        (hayDiferencia ? (
+          <>
+            <p role="alert" className="mt-1 font-medium text-amber-700 dark:text-amber-400">
+              La suma no coincide con el resumen: hay{" "}
+              {formatearARS(Math.abs(diferencia ?? 0))}{" "}
+              {(diferencia ?? 0) > 0 ? "de más" : "de menos"}. Revisá que estén todas
+              las líneas y que ninguna tenga el tipo o el monto cambiado.
+            </p>
+            <label className="mt-1 flex cursor-pointer items-start gap-2">
+              <input
+                type="checkbox"
+                checked={revisada}
+                onChange={(e) => onRevisada(e.target.checked)}
+                className="mt-px h-3.5 w-3.5 shrink-0 accent-current"
+              />
+              <span>Revisé la diferencia, importar igual</span>
+            </label>
+          </>
+        ) : (
+          <p className="mt-1 text-emerald-700 dark:text-emerald-400">
+            Coincide con el resumen.
+          </p>
+        ))}
+
       {totalResumen.dolares !== null && (
-        <p className="mt-2 opacity-50">
+        <p className="mt-1 opacity-50">
           El resumen también debita {formatearUSD(totalResumen.dolares)}. Los
           consumos en dólares no se importan; cargalos a mano si los querés.
         </p>

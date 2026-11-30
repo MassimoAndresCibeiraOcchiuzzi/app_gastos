@@ -3,7 +3,7 @@ import {
   CATEGORIAS_SUGERIBLES,
   resolverCategoria,
 } from "./categorias";
-import { redondearCentavos } from "./formato";
+import { parseImporteBanco, redondearCentavos } from "./formato";
 
 /** Lo que le pedimos a Claude por cada consumo del resumen. */
 export type ItemExtraido = {
@@ -14,8 +14,17 @@ export type ItemExtraido = {
    */
   fecha: string;
   descripcion: string;
-  /** Importe del consumo, siempre positivo. */
+  /**
+   * Importe en pesos CON SIGNO: negativo es un crédito (devolución,
+   * bonificación, "CR IVA"…). Sale del texto que copió la IA
+   * (`monto_texto`, ver `parsearRespuesta`), nunca de palabras clave.
+   */
   monto: number;
+  /**
+   * El número de comprobante de la línea tal como figura ("578843*",
+   * "156359K"), o null si no tiene: los cargos del banco no llevan.
+   */
+  comprobante?: string | null;
   /**
    * El rubro que sugirió la IA ("Comida", "Transporte", una propia…), ya
    * validado contra las categorías del usuario: si no existía, "Otros".
@@ -28,6 +37,11 @@ export type ItemExtraido = {
   regla?: string;
   /** El comercio fue marcado como gasto fijo antes: la casilla viene tildada. */
   esFijo?: boolean;
+  /**
+   * Aviso para la fila de revisión cuando la clasificación no es segura (sin
+   * comprobante, o comprobante + palabra del banco). Ver `clasificarItems`.
+   */
+  aviso?: string;
 };
 
 /**
@@ -59,8 +73,8 @@ export const EXCLUSIONES = [
 
 /**
  * Impuestos, percepciones y sus devoluciones. Se debitan de la cuenta, pero
- * no son consumos: por defecto se descartan y sólo se importan si el usuario
- * tilda "Incluir impuestos" antes de subir el PDF.
+ * no son consumos: se netean, junto con los demás cargos del banco
+ * (`CARGOS_BANCO`), en un solo ítem de ajuste.
  *
  * Se comparan por palabra completa (ver `buscarClave`), así que cada variante
  * que usan los bancos va escrita: "PERCEP" ya no agarra "PERCEPCION" ni
@@ -172,6 +186,57 @@ export function motivoDeImpuesto(descripcion: string): string | null {
   return buscarClave(descripcion, IMPUESTOS);
 }
 
+/**
+ * Cargos y créditos del banco que no son impuestos: comisiones,
+ * bonificaciones, el IVA sobre ellas, intereses, punitorios y seguros. Por
+ * palabra completa, como el resto: "COMIS." coincide, "MERPAGO*COMISA" no.
+ */
+export const CARGOS_BANCO = [
+  "CR IVA",
+  "DB IVA",
+  // BONIFIC antes que COMIS: en "BONIFIC. COMIS." el motivo que se muestra
+  // es la primera que coincide, y es una bonificación, no una comisión.
+  "BONIFIC",
+  "COMIS",
+  "INTERES",
+  "INTERESES",
+  "PUNITORIO",
+  "PUNITORIOS",
+  "SEGURO",
+] as const;
+
+/**
+ * La palabra que marca la línea como cargo o crédito del banco (un impuesto
+ * o un cargo de `CARGOS_BANCO`), o null. Es la señal de RESPALDO: la
+ * principal es el comprobante (ver `clasificarItems`).
+ */
+export function motivoDeCargoBancario(descripcion: string): string | null {
+  return buscarClave(descripcion, IMPUESTOS) ?? buscarClave(descripcion, CARGOS_BANCO);
+}
+
+/** El formato de un comprobante de consumo: 6 dígitos y, opcional, una letra o "*". */
+const FORMATO_COMPROBANTE = /^\d{6}[A-Z*]?$/;
+
+/**
+ * ¿La línea trae un comprobante de consumo creíble? Tiene que tener el
+ * formato y aparecer en el texto del PDF como TOKEN SUELTO (inicio de línea
+ * o espacio antes, espacio o fin de línea después): así uno que la IA
+ * inventó no convierte un cargo del banco en consumo, tampoco si coincide
+ * con un pedazo de otro número ("012345" dentro de "000000012345678").
+ *
+ * `textoPdf` null es el camino de visión (PDF escaneado, sin texto): ahí no
+ * hay contra qué verificar y alcanza con el formato.
+ */
+export function tieneComprobante(item: ItemExtraido, textoPdf: string | null): boolean {
+  const c = item.comprobante;
+  if (typeof c !== "string" || !FORMATO_COMPROBANTE.test(c)) return false;
+  if (textoPdf === null) return true;
+  const escapado = c.replace(/[*]/g, "\\*");
+  return new RegExp(`(?:^|\\s)${escapado}(?=\\s|$)`, "m").test(textoPdf);
+}
+
+export const AVISO_SIN_COMPROBANTE = "Sin comprobante: revisá si es un cargo del banco";
+
 /** Un crédito a favor (de impuesto o de comercio): resta en vez de sumar. */
 export function esDevolucion(descripcion: string): boolean {
   return buscarClave(descripcion, DEVOLUCIONES) !== null;
@@ -198,24 +263,32 @@ export type Ajuste = { neto: number; lineas: LineaImpuesto[] };
 
 /** El aporte de una línea al neto: los impuestos suman, las devoluciones restan. */
 function aporteAlNeto(item: ItemExtraido): number {
-  const magnitud = Math.abs(item.monto);
-  return esDevolucion(item.descripcion) ? -magnitud : magnitud;
+  // El signo ya viene decidido por `parsearRespuesta` (del texto del importe).
+  return item.monto;
 }
 
 /**
- * Reparte lo que devolvió el modelo en consumos, ajuste de impuestos y ruido.
+ * Reparte lo que devolvió el modelo en consumos, ajuste del banco y ruido.
  *
- * El ruido (saldos, pagos, totales) siempre se descarta. Los impuestos y
- * percepciones se netean en un solo `ajuste` — y sólo si `incluirImpuestos`
- * es true; si no, van al mismo montón que el ruido. Los descartados se
- * devuelven en vez de tirarse: explican por qué el checksum puede no cerrar.
+ * 1. Ruido (saldos, pagos, totales): siempre se descarta. Va primero:
+ *    "TOTAL CONSUMOS E IIBB" es un subtotal, no un impuesto.
+ * 2. Comprobante válido (ver `tieneComprobante`) → consumo. Si además
+ *    coincide con una palabra del banco, gana el comprobante y la fila lleva
+ *    un aviso.
+ * 3. Sin comprobante (o uno inválido o que no está en el PDF) y con palabra
+ *    del banco → cargo o crédito del banco: se netea CON SU SIGNO en un solo
+ *    `ajuste`. Siempre: sin los cargos del banco la suma no da el SALDO ACTUAL.
+ * 4. Sin comprobante y sin palabra del banco → caso ambiguo: entra como
+ *    consumo (no al ajuste), con el aviso "Sin comprobante". El checksum
+ *    muestra si quedó mal.
  *
- * El orden importa: primero ruido, después impuestos. "TOTAL CONSUMOS" tiene
- * que ganarle a cualquier coincidencia de impuesto en la misma línea.
+ * Los descartados se devuelven en vez de tirarse: explican por qué el
+ * checksum puede no cerrar.
  */
 export function clasificarItems(
   items: ItemExtraido[],
-  incluirImpuestos: boolean,
+  /** El texto que sacó unpdf del PDF; null en el camino de visión. */
+  textoPdf: string | null = null,
 ): {
   consumos: ItemExtraido[];
   ajuste: Ajuste | null;
@@ -232,17 +305,29 @@ export function clasificarItems(
       continue;
     }
 
-    const impuesto = motivoDeImpuesto(item.descripcion);
-    if (impuesto !== null) {
-      if (incluirImpuestos) {
-        lineas.push({ descripcion: item.descripcion, monto: aporteAlNeto(item) });
-      } else {
-        descartados.push({ ...item, motivo: impuesto });
-      }
+    const cargo = motivoDeCargoBancario(item.descripcion);
+
+    if (tieneComprobante(item, textoPdf)) {
+      consumos.push(
+        cargo === null
+          ? item
+          : {
+              ...item,
+              aviso: `Tiene comprobante pero dice “${cargo}”: revisá si es un cargo del banco`,
+            },
+      );
       continue;
     }
 
-    consumos.push(item);
+    // Un comprobante inválido o que no está en el PDF se trata como si no hubiera.
+    const sinComprobante = { ...item, comprobante: null };
+
+    if (cargo !== null) {
+      lineas.push({ descripcion: item.descripcion, monto: aporteAlNeto(item) });
+      continue;
+    }
+
+    consumos.push({ ...sinComprobante, aviso: AVISO_SIN_COMPROBANTE });
   }
 
   const neto = redondearCentavos(lineas.reduce((acc, l) => acc + l.monto, 0));
@@ -256,12 +341,11 @@ export function clasificarItems(
 /**
  * Traduce un ítem del modelo a los campos que se van a guardar.
  *
- * Entra como **egreso**, salvo que la descripción sea una devolución o un
- * reintegro ("DEVOLUCION COMPRA ZARA", "REINTEGRO PROMO"): eso es un crédito,
- * y como egreso sumaría en vez de restar. Va como **ingreso** y no como
- * egreso negativo porque en la base sólo el ajuste de impuestos puede ser
- * negativo. El signo del modelo no se usa (se le pide todo en positivo): un
- * negativo suelto no alcanza para fabricar un ingreso. El tipo sigue siendo
+ * Entra como **egreso**, salvo que el monto sea negativo (un crédito: el
+ * importe del resumen traía "-", como una devolución de un comercio). Como
+ * egreso sumaría en vez de restar, así que va como **ingreso**, en positivo:
+ * en la base sólo el ajuste de impuestos puede ser negativo. El signo lo
+ * decidió `parsearRespuesta` con el texto del importe. El tipo sigue siendo
  * editable en la tabla.
  *
  * La categoría es el rubro que sugirió la IA, ya validado por
@@ -279,7 +363,7 @@ export function aCamposGuardables(item: ItemExtraido): {
   return {
     descripcion: item.descripcion,
     monto: Math.abs(item.monto).toFixed(2),
-    tipo: esDevolucion(item.descripcion) ? "ingreso" : "egreso",
+    tipo: item.monto < 0 ? "ingreso" : "egreso",
     categoria: item.categoria.trim() || CATEGORIA_POR_DEFECTO,
   };
 }
@@ -299,9 +383,35 @@ export type TotalResumen = { pesos: number | null; dolares: number | null };
 
 export const TOTAL_VACIO: TotalResumen = { pesos: null, dolares: null };
 
+/**
+ * Una línea que la IA devolvió pero cuyo importe no tiene el formato del banco
+ * ("1.234,56" con o sin "-"). No se importa: se avisa, porque falta en el
+ * total y el checksum no va a cerrar.
+ */
+export type Ilegible = { fecha: string; descripcion: string; montoTexto: string };
+
 export type ResultadoExtraccion =
-  | { ok: true; items: ItemExtraido[]; totalResumen: TotalResumen }
+  | {
+      ok: true;
+      items: ItemExtraido[];
+      totalResumen: TotalResumen;
+      ilegibles: Ilegible[];
+    }
   | { ok: false; error: string };
+
+/**
+ * El importe con signo a partir del texto que copió la IA. El signo sale del
+ * "-" del texto. Sólo si el texto no trae signo y la descripción dice
+ * devolución o reintegro ("DEV.IMP.", "DEVOLUCION ZARA"), se toma como
+ * crédito: es el respaldo por si la IA perdió el "-". null si el texto no
+ * tiene el formato del banco.
+ */
+export function montoConSigno(montoTexto: string, descripcion: string): number | null {
+  const valor = parseImporteBanco(montoTexto);
+  if (valor === null) return null;
+  if (valor < 0) return valor; // el texto trae el "-"
+  return esDevolucion(descripcion) ? -valor : valor;
+}
 
 /** Number finito y positivo, o null. Cualquier otra cosa se descarta. */
 function montoOpcional(valor: unknown): number | null {
@@ -352,24 +462,34 @@ export function parsearRespuesta(
       : TOTAL_VACIO;
 
   const validos: ItemExtraido[] = [];
+  const ilegibles: Ilegible[] = [];
   for (const item of items) {
     if (typeof item !== "object" || item === null) continue;
-    const { fecha, descripcion, monto, categoria_sugerida } = item as Record<
-      string,
-      unknown
-    >;
+    const { fecha, descripcion, monto_texto, comprobante, categoria_sugerida } =
+      item as Record<string, unknown>;
 
     if (typeof fecha !== "string") continue;
     if (typeof descripcion !== "string") continue;
-    if (typeof monto !== "number" || !Number.isFinite(monto)) continue;
+    if (typeof monto_texto !== "string") continue;
+
+    const monto = montoConSigno(monto_texto, descripcion);
+    if (monto === null) {
+      ilegibles.push({ fecha, descripcion: descripcion.trim(), montoTexto: monto_texto });
+      continue;
+    }
+    if (monto === 0) continue; // una línea en $0 no suma nada
 
     validos.push({
       fecha,
       descripcion: descripcion.trim(),
       monto,
+      comprobante:
+        typeof comprobante === "string" && comprobante.trim() !== ""
+          ? comprobante.trim()
+          : null,
       categoria: resolverCategoria(categoria_sugerida, categoriasValidas),
     });
   }
 
-  return { ok: true, items: validos, totalResumen };
+  return { ok: true, items: validos, totalResumen, ilegibles };
 }

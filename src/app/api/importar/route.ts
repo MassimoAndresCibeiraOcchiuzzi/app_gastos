@@ -14,6 +14,7 @@ import {
   traerReglas,
 } from "@/lib/consultas";
 import { esComercioFijo } from "@/lib/fijos";
+import { leerMesCierre, leerSaldos, lineaDolares } from "@/lib/saldos";
 import { aplicarReglas } from "@/lib/reglas";
 import {
   LARGO_FIRMA_PDF,
@@ -69,16 +70,13 @@ export async function POST(request: NextRequest) {
     return error("El PDF pesa más de 4 MB, que es el máximo.", 413);
   }
 
-  // 3. El archivo, el toggle de impuestos y si el usuario ya aceptó el aviso
-  //    de resumen repetido.
+  // 3. El archivo y si el usuario ya aceptó el aviso de resumen repetido.
   let archivo: File | null = null;
-  let incluirImpuestos = false;
   let confirmarDuplicado = false;
   try {
     const formData = await request.formData();
     const valor = formData.get("archivo");
     if (valor instanceof File) archivo = valor;
-    incluirImpuestos = formData.get("incluirImpuestos") === "true";
     confirmarDuplicado = formData.get("confirmarDuplicado") === "true";
   } catch {
     return error("No pudimos leer el archivo que subiste.", 400);
@@ -204,7 +202,7 @@ export async function POST(request: NextRequest) {
       ? [
           {
             type: "text",
-            text: mensajeConTexto(extraido.texto, incluirImpuestos, categorias),
+            text: mensajeConTexto(extraido.texto, categorias),
           },
         ]
       : [
@@ -216,7 +214,7 @@ export async function POST(request: NextRequest) {
               data: Buffer.from(bytes).toString("base64"),
             },
           },
-          { type: "text", text: promptExtraccion(incluirImpuestos, categorias) },
+          { type: "text", text: promptExtraccion(categorias) },
         ];
 
     // 7. Claude.
@@ -264,6 +262,13 @@ export async function POST(request: NextRequest) {
       return error(resultado.error, 422);
     }
 
+    if (resultado.ilegibles.length > 0) {
+      console.warn(
+        `[importar] ${resultado.ilegibles.length} líneas con importe ilegible:`,
+        resultado.ilegibles.map((i) => i.montoTexto),
+      );
+    }
+
     if (resultado.items.length === 0) {
       return error(
         "No encontramos movimientos en este PDF. ¿Seguro que es un resumen de cuenta o tarjeta?",
@@ -294,12 +299,20 @@ export async function POST(request: NextRequest) {
 
     // Red de seguridad: el prompt le pide al modelo qué traer y qué no, pero a
     // veces igual se cuela algo. Acá se clasifica por código, con la respuesta
-    // ya en la mano, respetando el toggle: los impuestos se importan sólo si
-    // estaba tildado; si no, van al mismo montón que los saldos y pagos.
+    // ya en la mano: saldos y pagos se descartan, los cargos del banco se
+    // netean en el ajuste. El texto del PDF sirve para verificar que cada
+    // comprobante exista de verdad (no inventado). En el camino de visión no
+    // hay texto: null.
     const { consumos, ajuste, descartados } = clasificarItems(
       conReglas,
-      incluirImpuestos,
+      extraido?.texto ?? null,
     );
+
+    // Saldos y pago, leídos con código del texto de unpdf (nunca de la IA).
+    // En el camino de visión no hay texto: null, y la revisión avisa que no
+    // hay línea de dólares ni validación contra los saldos.
+    const saldos = leerSaldos(extraido?.texto ?? null);
+    const dolares = saldos ? lineaDolares(saldos) : null;
 
     // Aunque el filtro haya descartado todo, se muestra la revisión: las
     // descartadas llegan destildadas y el usuario puede rescatar las que no
@@ -312,7 +325,14 @@ export async function POST(request: NextRequest) {
         descartados,
         metodo,
         totalResumen: resultado.totalResumen,
-        incluirImpuestos,
+        // Líneas con un importe que no tiene el formato del banco: no se
+        // importan y la revisión las muestra, porque faltan en el total.
+        ilegibles: resultado.ilegibles,
+        saldos,
+        dolares,
+        // El mes del CIERRE ACTUAL, leído del texto: precarga el mes del
+        // resumen. null si no se encontró (o en el camino de visión).
+        mesCierre: leerMesCierre(extraido?.texto ?? null),
         // Vuelve con la confirmación: se registra recién si se importa.
         hash,
       },
