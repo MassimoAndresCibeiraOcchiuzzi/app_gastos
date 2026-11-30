@@ -231,8 +231,6 @@ export default function ImportarPdf({
   // Arranca en "Tarjeta": es el medio de pago del resumen. El rubro va en la
   // categoría de cada fila. Se puede cambiar (p. ej. "Visa", "Mastercard").
   const [cuenta, setCuenta] = useState(CUENTA_IMPORTACION);
-  // Default destildado: no importar impuestos, que es el comportamiento base.
-  const [incluirImpuestos, setIncluirImpuestos] = useState(false);
   const [importadas, setImportadas] = useState(0);
   const [reglasGuardadas, setReglasGuardadas] = useState(0);
   const [, iniciar] = useTransition();
@@ -278,7 +276,6 @@ export default function ImportarPdf({
 
     const datos = new FormData();
     datos.append("archivo", archivo);
-    datos.append("incluirImpuestos", String(incluirImpuestos));
     datos.append("confirmarDuplicado", String(confirmarDuplicado));
 
     try {
@@ -723,24 +720,6 @@ export default function ImportarPdf({
             </p>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              checked={incluirImpuestos}
-              onChange={(e) => setIncluirImpuestos(e.target.checked)}
-              disabled={formBloqueado}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-current"
-            />
-            <span className="text-sm">
-              Incluir impuestos y percepciones del resumen
-              <span className="block text-xs opacity-60">
-                IIBB, IVA RG, DB.RG y devoluciones. Se netean en un solo ítem de
-                ajuste. Con esto, el total importado coincide con lo que debita
-                el banco.
-              </span>
-            </span>
-          </label>
-
           <button
             type="submit"
             disabled={formBloqueado}
@@ -876,9 +855,8 @@ export default function ImportarPdf({
               {mesOk ? nombreMes(mesResumen) : "el mes que elijas"}
             </span>
             .{" "}
-            {ajuste
-              ? "Los impuestos y percepciones van neteados en un solo ítem de ajuste."
-              : "Los impuestos y percepciones no se importan."}{" "}
+            {ajuste &&
+              "Los cargos y créditos del banco (comisiones, IVA, percepciones, devoluciones) van neteados en un solo ítem de ajuste. "}
             La fecha de compra queda abajo de cada fila, sólo como referencia;
             si cambiás una a mano, cambiar el mes ya no la pisa.
           </p>
@@ -972,9 +950,8 @@ export default function ImportarPdf({
                   Descartadas automáticamente ({descartadas.length})
                 </h3>
                 <p className="mt-0.5 text-xs opacity-60">
-                  El filtro las tomó por saldos, pagos o{" "}
-                  {incluirImpuestos ? "totales" : "impuestos y percepciones"} y
-                  no se importan. Si alguna es un consumo de verdad, tildala y
+                  El filtro las tomó por saldos, pagos o totales y no se
+                  importan. Si alguna es un consumo de verdad, tildala y
                   corregí lo que haga falta. &quot;Marcar todas&quot; no las
                   incluye.
                 </p>

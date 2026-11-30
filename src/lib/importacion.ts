@@ -5,7 +5,7 @@ export const MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * Lo que el multipart agrega alrededor del archivo (boundaries, headers de
- * cada parte, el campo `incluirImpuestos`). Son unos cientos de bytes; 64 KB
+ * cada parte, el campo `confirmarDuplicado`). Son unos cientos de bytes; 64 KB
  * sobra y no deja pasar nada que importe.
  */
 const MARGEN_MULTIPART = 64 * 1024;

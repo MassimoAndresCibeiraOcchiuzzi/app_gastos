@@ -73,8 +73,8 @@ export const EXCLUSIONES = [
 
 /**
  * Impuestos, percepciones y sus devoluciones. Se debitan de la cuenta, pero
- * no son consumos: por defecto se descartan y sólo se importan si el usuario
- * tilda "Incluir impuestos" antes de subir el PDF.
+ * no son consumos: se netean, junto con los demás cargos del banco
+ * (`CARGOS_BANCO`), en un solo ítem de ajuste.
  *
  * Se comparan por palabra completa (ver `buscarClave`), así que cada variante
  * que usan los bancos va escrita: "PERCEP" ya no agarra "PERCEPCION" ni
@@ -277,7 +277,7 @@ function aporteAlNeto(item: ItemExtraido): number {
  *    un aviso.
  * 3. Sin comprobante (o uno inválido o que no está en el PDF) y con palabra
  *    del banco → cargo o crédito del banco: se netea CON SU SIGNO en un solo
- *    `ajuste`, si `incluirImpuestos` es true; si no, se descarta.
+ *    `ajuste`. Siempre: sin los cargos del banco la suma no da el SALDO ACTUAL.
  * 4. Sin comprobante y sin palabra del banco → caso ambiguo: entra como
  *    consumo (no al ajuste), con el aviso "Sin comprobante". El checksum
  *    muestra si quedó mal.
@@ -287,7 +287,6 @@ function aporteAlNeto(item: ItemExtraido): number {
  */
 export function clasificarItems(
   items: ItemExtraido[],
-  incluirImpuestos: boolean,
   /** El texto que sacó unpdf del PDF; null en el camino de visión. */
   textoPdf: string | null = null,
 ): {
@@ -324,11 +323,7 @@ export function clasificarItems(
     const sinComprobante = { ...item, comprobante: null };
 
     if (cargo !== null) {
-      if (incluirImpuestos) {
-        lineas.push({ descripcion: item.descripcion, monto: aporteAlNeto(item) });
-      } else {
-        descartados.push({ ...sinComprobante, motivo: cargo });
-      }
+      lineas.push({ descripcion: item.descripcion, monto: aporteAlNeto(item) });
       continue;
     }
 

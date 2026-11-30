@@ -23,7 +23,7 @@ function procesar(json, texto) {
   const r = parsearRespuesta(json);
   assert.equal(r.ok, true);
   assert.deepEqual(r.ilegibles, []);
-  return clasificarItems(r.items, true, texto);
+  return clasificarItems(r.items, texto);
 }
 
 test("noviembre real: los cargos del banco se netean en un ajuste de 97.174,54", () => {

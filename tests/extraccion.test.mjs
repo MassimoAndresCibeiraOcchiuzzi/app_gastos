@@ -366,9 +366,9 @@ test("cada palabra de las listas se detecta a sí misma", () => {
   }
 });
 
-// --- clasificarItems con el toggle destildado (comportamiento por defecto) ---
+// --- clasificarItems ---
 
-test("sin incluir impuestos: consumos pasan, todo lo demás se descarta", () => {
+test("consumos pasan, saldos y pagos se descartan, los impuestos van al ajuste", () => {
   const items = [
     { fecha: "2026-06-03", descripcion: "SUPERMERCADO DIA", monto: 45230, categoria_sugerida: "Comida" },
     { fecha: "2026-06-05", descripcion: "SU PAGO EN PESOS", monto: -120000, categoria_sugerida: "Otros" },
@@ -376,15 +376,16 @@ test("sin incluir impuestos: consumos pasan, todo lo demás se descarta", () => 
     { fecha: "2026-06-30", descripcion: "DEV.IMP. RG", monto: -892.33, categoria_sugerida: "Servicios" },
     { fecha: "2026-06-11", descripcion: "YPF 1120", monto: 38500, categoria_sugerida: "Transporte" },
   ];
-  const { consumos, ajuste, descartados } = clasificarItems(items, false);
+  const { consumos, ajuste, descartados } = clasificarItems(items);
 
   assert.deepEqual(consumos.map((c) => c.descripcion), ["SUPERMERCADO DIA", "YPF 1120"]);
-  assert.equal(ajuste, null);
-  assert.deepEqual(descartados.map((d) => d.motivo), ["SU PAGO", "IIBB", "DEV.IMP"]);
-  // Traen fecha y monto: la revisión los muestra como filas destildadas.
+  // Ya no hay toggle: los impuestos se netean siempre.
+  assert.equal(ajuste.neto, 3328.82);
+  // Sólo el ruido se descarta; trae fecha y monto para mostrarlo destildado.
+  assert.deepEqual(descartados.map((d) => d.motivo), ["SU PAGO"]);
   assert.deepEqual(
-    { fecha: descartados[1].fecha, monto: descartados[1].monto },
-    { fecha: "2026-06-30", monto: 4221.15 },
+    { fecha: descartados[0].fecha, monto: descartados[0].monto },
+    { fecha: "2026-06-05", monto: -120000 },
   );
 });
 
@@ -393,47 +394,41 @@ test("una devolución de comercio es un consumo, no un impuesto", () => {
     { fecha: "2026-06-03", descripcion: "DEVOLUCION COMPRA ZARA", monto: -15000 },
     { fecha: "2026-06-04", descripcion: "REINTEGRO IVA LEY 27253", monto: -300 },
   ];
-  for (const incluir of [false, true]) {
-    const { consumos } = clasificarItems(items, incluir);
-    assert.deepEqual(consumos.map((c) => c.descripcion), ["DEVOLUCION COMPRA ZARA"]);
-  }
-  // Con impuestos, el reintegro de IVA resta del ajuste.
-  assert.equal(clasificarItems(items, true).ajuste.neto, -300);
+  const { consumos, ajuste } = clasificarItems(items);
+  assert.deepEqual(consumos.map((c) => c.descripcion), ["DEVOLUCION COMPRA ZARA"]);
+  // El reintegro de IVA resta del ajuste.
+  assert.equal(ajuste.neto, -300);
 });
 
 test("el ruido le gana al impuesto en la misma línea", () => {
-  // "TOTAL CONSUMOS" e "IIBB" juntos: es un subtotal, siempre se descarta,
-  // aunque el toggle esté tildado.
+  // "TOTAL CONSUMOS" e "IIBB" juntos: es un subtotal, siempre se descarta.
   const { ajuste, descartados } = clasificarItems(
     [{ fecha: "2026-06-30", descripcion: "TOTAL CONSUMOS E IIBB", monto: 999, categoria_sugerida: "Otros" }],
-    true,
   );
   assert.equal(ajuste, null);
   assert.equal(descartados[0].motivo, "TOTAL CONSUMOS");
 });
 
 test("clasificarItems no rompe con listas vacías ni con todo limpio", () => {
-  const vacio = clasificarItems([], false);
+  const vacio = clasificarItems([]);
   assert.deepEqual(vacio.consumos, []);
   assert.equal(vacio.ajuste, null);
   assert.deepEqual(vacio.descartados, []);
 
   const r = clasificarItems(
     [{ fecha: "2026-06-03", descripcion: "KIOSCO DE LA ESQUINA", monto: 1500, categoria_sugerida: "Comida" }],
-    true,
   );
   assert.equal(r.consumos.length, 1);
   assert.equal(r.ajuste, null);
   assert.equal(r.descartados.length, 0);
 });
 
-// --- clasificarItems con el toggle tildado ---
 
 const imp = (descripcion, monto) => ({
   fecha: "2026-06-30", descripcion, monto, categoria_sugerida: "Servicios",
 });
 
-test("con incluir impuestos: netea todo en un solo ajuste", () => {
+test("netea todos los impuestos en un solo ajuste", () => {
   // El resumen de junio real. Tres percepciones + una devolución mayor: el
   // neto da NEGATIVO (crédito). Las devoluciones restan del neto.
   const { consumos, ajuste, descartados } = clasificarItems(
@@ -445,11 +440,10 @@ test("con incluir impuestos: netea todo en un solo ajuste", () => {
       imp("DEV.IMP. RG 5617 30%", -31554.03),
       { fecha: "2026-06-05", descripcion: "SU PAGO EN PESOS", monto: -120000, categoria_sugerida: "Otros" },
     ],
-    true,
   );
 
   assert.equal(consumos.length, 1);
-  // El pago sigue siendo ruido aunque el toggle esté tildado.
+  // El pago es ruido: se descarta.
   assert.deepEqual(descartados.map((d) => d.motivo), ["SU PAGO"]);
 
   // Un solo ajuste, con las 4 líneas de detalle y el neto negativo.
@@ -467,7 +461,6 @@ test("con incluir impuestos: netea todo en un solo ajuste", () => {
 test("neto positivo cuando las percepciones ganan", () => {
   const { ajuste } = clasificarItems(
     [imp("IIBB", 5000), imp("IVA RG", 3000), imp("DEV.IMP", -1000)],
-    true,
   );
   assert.equal(ajuste.neto, 7000);
 });
@@ -476,13 +469,12 @@ test("si los impuestos netean a cero, no hay ajuste", () => {
   // Las devoluciones cancelan las percepciones: el total ya cuadra sin ajuste.
   const { ajuste } = clasificarItems(
     [imp("IIBB", 5000), imp("DEV.IMP", -5000)],
-    true,
   );
   assert.equal(ajuste, null);
 });
 
 test("el neto no arrastra error de punto flotante", () => {
-  const { ajuste } = clasificarItems([imp("IIBB", 0.1), imp("IVA RG", 0.2)], true);
+  const { ajuste } = clasificarItems([imp("IIBB", 0.1), imp("IVA RG", 0.2)]);
   assert.equal(ajuste.neto, 0.3);
 });
 
@@ -502,7 +494,6 @@ test("el ajuste importado hace cerrar el checksum en $0", () => {
       imp("DB.RG 5617 30%", 8126.4),
       imp("DEV.IMP. RG 5617 30%", -31554.03),
     ],
-    true,
   );
 
   // El ajuste entra como egreso con monto = neto (negativo). Egresos del mes:

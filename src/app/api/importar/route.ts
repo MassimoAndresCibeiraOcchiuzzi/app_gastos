@@ -70,16 +70,13 @@ export async function POST(request: NextRequest) {
     return error("El PDF pesa más de 4 MB, que es el máximo.", 413);
   }
 
-  // 3. El archivo, el toggle de impuestos y si el usuario ya aceptó el aviso
-  //    de resumen repetido.
+  // 3. El archivo y si el usuario ya aceptó el aviso de resumen repetido.
   let archivo: File | null = null;
-  let incluirImpuestos = false;
   let confirmarDuplicado = false;
   try {
     const formData = await request.formData();
     const valor = formData.get("archivo");
     if (valor instanceof File) archivo = valor;
-    incluirImpuestos = formData.get("incluirImpuestos") === "true";
     confirmarDuplicado = formData.get("confirmarDuplicado") === "true";
   } catch {
     return error("No pudimos leer el archivo que subiste.", 400);
@@ -302,13 +299,12 @@ export async function POST(request: NextRequest) {
 
     // Red de seguridad: el prompt le pide al modelo qué traer y qué no, pero a
     // veces igual se cuela algo. Acá se clasifica por código, con la respuesta
-    // ya en la mano, respetando el toggle: los impuestos se importan sólo si
-    // estaba tildado; si no, van al mismo montón que los saldos y pagos.
-    // El texto del PDF sirve para verificar que cada comprobante exista de
-    // verdad (no inventado). En el camino de visión no hay texto: null.
+    // ya en la mano: saldos y pagos se descartan, los cargos del banco se
+    // netean en el ajuste. El texto del PDF sirve para verificar que cada
+    // comprobante exista de verdad (no inventado). En el camino de visión no
+    // hay texto: null.
     const { consumos, ajuste, descartados } = clasificarItems(
       conReglas,
-      incluirImpuestos,
       extraido?.texto ?? null,
     );
 
@@ -334,7 +330,6 @@ export async function POST(request: NextRequest) {
         ilegibles: resultado.ilegibles,
         saldos,
         dolares,
-        incluirImpuestos,
         // Vuelve con la confirmación: se registra recién si se importa.
         hash,
       },

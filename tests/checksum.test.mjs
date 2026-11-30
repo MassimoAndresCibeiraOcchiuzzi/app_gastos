@@ -22,7 +22,7 @@ const r2 = (n) => Math.round(n * 100) / 100;
  */
 function importar(json, texto) {
   const r = parsearRespuesta(json);
-  const { consumos, ajuste } = clasificarItems(r.items, true, texto);
+  const { consumos, ajuste } = clasificarItems(r.items, texto);
   const saldos = leerSaldos(texto);
   const dolares = saldos ? lineaDolares(saldos) : null;
   const movimientos = r2(
