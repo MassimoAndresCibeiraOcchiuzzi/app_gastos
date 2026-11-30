@@ -96,19 +96,20 @@ test("un comprobante que no está en el PDF se trata como null", () => {
 });
 
 test("un comprobante que sólo aparece como pedazo de otro número se trata como null", () => {
-  // "045318" está dentro de "000000045318123" (la referencia del club), pero
-  // no como token suelto.
+  // "012345" está dentro de "000000012345678" (una referencia de socio, como
+  // la del club en el resumen real), pero no como token suelto.
+  const texto = `${TEXTO_NOVIEMBRE}\n29.10.26 054284* CLUB ATLETICO RI 000000012345678 49.300,00`;
   const item = (comprobante) => ({ comprobante, descripcion: "X", monto: 1, fecha: "", categoria: "" });
-  assert.ok(TEXTO_NOVIEMBRE.includes("045318"));
-  assert.equal(tieneComprobante(item("045318"), TEXTO_NOVIEMBRE), false);
+  assert.ok(texto.includes("012345"));
+  assert.equal(tieneComprobante(item("012345"), texto), false);
   // Ni pegado a otro texto, ni sin el "*" que lo sigue en el PDF.
   assert.equal(tieneComprobante(item("578843"), TEXTO_NOVIEMBRE), false);
   // Como token suelto, sí: "054284*" está entre espacios.
   assert.equal(tieneComprobante(item("054284*"), TEXTO_NOVIEMBRE), true);
 
   const { consumos, ajuste } = procesar(
-    respuestaIA({ consumos: [["2026-10-29", "CLUB ATLETICO RI", "045318", "49.300,00"]] }),
-    TEXTO_NOVIEMBRE,
+    respuestaIA({ consumos: [["2026-10-29", "CLUB ATLETICO RI", "012345", "49.300,00"]] }),
+    texto,
   );
   assert.equal(ajuste, null);
   assert.equal(consumos[0].comprobante, null);

@@ -1,0 +1,194 @@
+PAGINA:
+SUCURSAL:
+GRUPO:
+CUIT:
+CART:
+N DE CUENTA:
+LIQ.:
+RESUMEN NRO.:
+TITULAR DE CUENTA:
+CIERRE ACTUAL: 29 Oct 26
+VENCIMIENTO SALDO $ SALDO U$S PAGO MIN.$ PAGO MIN.U$S
+11 Nov 26 215.062,47 44,99 37.681,00 -,--
+TNA $ TEM $
+TEM U$S 3,048 %
+VTO. ANTERIOR SALDO ANTERIOR $ U$S PROXIMO CIERRE
+CIERRE ANTERIOR PAGO MIN. ANT. $ PROXIMO VTO.
+VISA PLATINUM
+020 - ABASTO
+4510 - PLAN SUELDOS
+30-50000661-3
+01 - 034 - L
+0000000000
+N317 - 033
+0000000 - 00 - 0 - CR0000
+TITULAR EJEMPLO
+TITULAR EJEMPLO
+CALLE EJEMPLO 1234
+1000 PROV BS AIRES
+PROV BS AIRES SUC: 020 CAR: 01
+74,160 %
+TNA U$S 37,080 %
+6,095 %
+05 Oct 26 389444,54 16,68 26 Nov 26
+24 Sep 26 36305,00 09 Dic 26
+1/ 2
+LIMITES: COMPRA FINANCIACION CPRA. CUOTAS$ 3500000,00 $ 2800000,00 $ 5000,00ADELANTO(*)
+Con Plan V cancele el pago mínimo y abone el saldo hasta en 24 cuotas. Además,
+Ud. tiene la posibilidad de transformar en cuotas los consumos realizados en un
+pago, por ejemplo en restaurantes y espectáculos. Llame al Centro de Atención
+Exclusivo Visa Platinum 0800 - 333 - 7528 o ingrese en www.visa.com.ar
+¿Quiere pagar su resumen en cuotas? Utilice Plan V de Visa
+Lectura de datos para el pago
+0000000000000000
+Cuotas a vencer:
+Noviembre/26 Diciembre/26 Enero/27 Febrero/27 Marzo/27 Abril/27
+$42.247,99 $0,00 $0,00 $0,00 $0,00 $0,00 _
+FECHA COMPROBANTE DETALLE DE TRANSACCION PESOS DOLARES
+SALDO ANTERIOR 389.444,54 16,68
+29.09.26 SU PAGO EN PESOS 389.444,54-
+29.09.26 SU PAGO EN USD 16,68-
+30.09.26 CR IVA $ 21 % 2.212,81-
+30.09.26 BONIFIC. COMIS. PROD. PAT 10.537,19-
+05.10.26 DEV.IMP. RG 5617 30%( 25286,88) 7.586,06- _
+13.05.26 169692* MERPAGO*NIKEARGENTINA Cuota 06/06 29.999,83
+02.06.26 578843* MERPAGO*MIXDEALSA Cuota 05/06 42.247,99
+25.09.26 355807Q GOOGLE *YouTubeP P1oFctT8 10.299,00
+25.09.26 205294K MERPAGO*MOVISAPPHOGAR 25.499,98
+26.09.26 313921V Spotify P474D904 Spotify P474D904EF 7.599,00
+28.09.26 963102K ANTHROPIC* CLAUD in1UKRmdBUSD 20,00 20,00
+01.10.26 053152* CLUB ATLETICO RI 000000000000000 48.400,00
+03.10.26 161300K SUBE VIAJES - BUSES 920,48
+16.10.26 555809 Google One A06206273 USD 4,99 4,99
+Tarjeta 1111 Total Consumos de TITULAR EJEMPLO 164.966,28 24,99 _
+25.10.26 784879P GOOGLE *YouTubeP P1pqYlWY 10.299,00
+26.10.26 670007V Spotify P4873827 Spotify P487382729 7.599,00
+28.10.26 135697K ANTHROPIC* CLAUD in1UVK4LBUSD 20,00 20,00
+Tarjeta 2222 Total Consumos de TITULAR EJEMPLO 17.898,00 20,00 _
+30.09.26 COMIS. PROD. PAT. CLáSICA MAS 10.537,19
+29.10.26 DB IVA $ 21% 10.537,19 2.212,81
+29.10.26 IIBB PERCEP-CABA 2,00%( 17898,00) 357,96
+29.10.26 IIBB PERCEP-CABA 2,00%( 17898,00) 357,96
+29.10.26 IVA RG 4240 21%( 17898,00) 3.758,58
+29.10.26 IVA RG 4240 21%( 17898,00) 3.758,58
+29.10.26 DB.RG 5617 30% ( 105170,58 ) 31.551,17
+__________________________________________________________
+SALDO ACTUAL $ 215.062,47 U$S 44,99
+__________________________________________________________
+PAGO MINIMO $ 37.681,00
+__________________________________________________________
+DEBITAREMOS DE SU C.A.00000000000000 LA SUMA DE $ 215062,47 + U$S 44,99 _
+Plan V: abonando el pago mínimo de $ 37681,00 usted puede cancelar en cuotas
+fijas su saldo financiable de $ 247565,87 en:
+3 cuotas de $ 92780,31 (TNA Fija: 74,160% - TEA: 105,417%) *
+6 cuotas de $ 50496,54 (TNA Fija: 74,160% - TEA: 105,417%) *
+12 cuotas de $ 29683,40 (TNA Fija: 74,160% - TEA: 105,417%) *
+24 cuotas de $ 19899,86 (TNA Fija: 74,160% - TEA: 105,417%) *
+CFTEA - Ejemplo: cada $ 1000, su CFTEA será:
+Con IVA: 3 cuotas 137,68%/ 6 cuotas 137,68%/12 cuotas 137,69%/24 cuotas 137,68%
+Sin IVA: 3 cuotas 105,42%/ 6 cuotas 105,41%/12 cuotas 105,41%/24 cuotas 105,41%
+* El valor de la cuota no incluye IVA sobre los intereses.
+Sujeto al límite disponible de la cuenta. Válido para tarjetas en estado normal.
+Cancelación anticipada: el importe de las cuotas se incluirá en el pago mínimo.
+Condiciones vigentes hasta el 11-11-26. Llame al 0800-333-7528
+o ingrese en www.visa.com.ar. _
+Les recordamos que podrán consultar el precio de la comisión por mantenimiento
+en tarjeta de crédito en
+https://www.bancopatagonia.com.ar/comisiones/docs/03.0009_Personas.pdf.
+No aplican a las Tarjetas de Crédito que, por encontrarse dentro de un Paquete
+vigente o por contar con convenio especial, se encuentren bonificadas. _
+Usted puede consultar el Régimen de Transparencia elaborado por el
+Banco Central sobre la base de la información proporcionada por los
+PAGINA:
+TITULAR DE CUENTA
+2/ 2
+TITULAR EJEMPLO 0000000000NRO.DE CUENTA
+sujetos obligados a fin de comparar los costos y características de los
+productos y servicios financieros ingresando a
+http://www.bcra.gob.ar/BCRAyVos/Regimen_de_transparencia.asp. _
+El monto de IVA discriminado no puede computarse como crédito fiscal. _
+Los consumos en dólares de sus tarjetas de crédito podrán ser cancelados en
+esa moneda extranjera o en pesos. En este último caso, cuando el pago se
+realice un día hábil en horario bancario en ventanilla de la entidad
+financiera, homebanking o mobile, será aplicable el tipo de cambio vendedor
+del momento de la transacción.
+Si hubiera pactado el débito automático del resumen de la tarjeta, o utiliza
+otros canales de pago no asimilables a los descriptos en el párrafo anterior,
+o realice el pago en homebanking o mobile fuera del horario bancario, aplicará
+el tipo de cambio vendedor del cierre del mismo día hábil del pago o día hábil
+inmediato anterior cuando el pago se efectúe un día inhábil. _
+Estimado Cliente: Le recordamos que a partir del 01/04/2023, el servicio de
+Asistencia en Viaje brindado por Assist Card (ASSIST CARD ARGENTINA S.A. DE
+SERVICIOS, ARIAS Nº 3751°, PISO 10, CP 1430, CABA. CUIT 33-54799242), dejará de
+estar disponible para las tarjetas de crédito Visa emitidas por Banco Patagonia
+S.A. Sin perjuicio de ello, las tarjetas Visa Platinum y Signature podrán
+acceder a dicho servicio que será brindado por AXA ASSISTANCE ARGENTINA S.A
+(MAIPÚ 255 PISO 17, (C1084ABE) CAPITAL FEDERAL. CUIT: 33-65328406-9), siempre
+que cumplan las condiciones publicadas en www.visa.com.ar. Para más
+información, comuníquese con nuestro de Centro de Atención al 0800-777-8500, de
+lunes a viernes de 9 a 19 hs o ingrese a www.visa.com.ar. _
+De conformidad con lo dispuesto en la Comunicación "A"5928 del BCRA, los
+consumos posteriores al 1 de setiembre de 2016 no generaran cargo de seguro de
+vida de saldo deudor. Para estas operaciones el Banco podrá contratar, a su
+costa y cargo, un seguro con cobertura de fallecimiento e invalidez total y
+permanente. A tales efectos, el titular lo autoriza expresamente a incorporarlo
+en la respectiva póliza, comprometiéndose a colaborar con la presentación de la
+información y documentación que la aseguradora solicite al momento de la
+contratación o del análisis de un siniestro. A su criterio, y sin que implique
+el traslado de un cargo al cliente, el Banco podrá autoasegurar los riesgos
+derivados del fallecimiento e invalidez total permanente.
+Respecto de los consumos u operaciones en cuotas cuya fecha de origen resulte
+ser anterior al 1 de setiembre de 2016, se mantendrá hasta su cancelación el
+cargo por seguro de vida de saldo deudor, en las condiciones originalmente
+pactadas. _
+En virtud de lo dispuesto por la Comunicación A 8026 del Banco Central de la
+República Argentina, ponemos en su conocimiento que la Tasa Nominal Anual
+para el cálculo de los intereses de financiación y compensatorios aplicable a
+los resúmenes de las tarjetas de crédito con fecha de cierre junio 2024 y
+posteriores, será establecida de acuerdo a lo normado en el artículo 16 de la
+Ley N° 25.065 de Tarjetas de Crédito.
+TNA: Tasa Nominal Anual; TEM: Tasa Efectiva Mensual; TEA: Tasa Efectiva
+Anual; CFTEA: Costo Financiero Total Efectivo Anual.
+En virtud de lo dispuesto en el TO del BCRA "Tasas de interés en las
+operaciones de crédito", sección 2 "Financiaciones vinculadas a tarjetas de
+crédito", 2.1 "Interés compensatorio", la tasa de interés compensatorio /
+financiación y punitorio devengada hasta el efectivo pago sobre los saldos
+financiados, será de: En este periodo se aplicarán las siguientes tasas: según
+lo dispuesto por el art. 16 de la Ley 25.065 de Tarjetas de Crédito: TNA
+74,16% - TEM 6,10% - TEA 105,42% - CFTEA sin IVA: 105,42%- CFTEA con IVA:
+137,69%- Tasa de interés punitorio TNA 74,16% - TEM 6,10% - TEA 105,42% -
+CFTEA sin IVA: 105,42% - CFTEA con IVA: 137,69%.
+Adelanto de efectivo: Ud. dispone de la posibilidad de realizar adelanto de
+efectivo en la red de cajeros automáticos del país y exterior. Tasas variables
+vigentes: En pesos TNA 74,16% - TEM 6,10% - TEA 105,42% - CFTEA sin IVA:
+105,42% - CFTEA con IVA: 137,69% - En dólares TNA 37,08% - TEM 3,05% - TEA
+44,09% - CFTEA sin IVA: 44,09% - CFTEA con IVA: 55,36%. Los intereses se
+calculan desde la fecha de la extracción hasta la fecha de vencimiento actual.
+Cargo por adelanto en pesos $3,00, con IVA $3,63 y en dólares USD 3,60, con
+IVA USD 4,36.
+De conformidad con lo previsto en el ART. 16 de la Ley N 25.065, le informamos
+que las tasas del próximo período no serán superiores a: Tasa de financiación
+y adelantos en efectivo variable en pesos TNA 140,00% - TEM 11,51% - TEA
+276,27% - CFTEA sin IVA: 276,27% - CFTEA con IVA: 388,41%. Adelantos en
+efectivo variable en dolares TNA 70,00% - TEM 5,75% - TEA 97,51% - CFTEA sin
+IVA: 97,51% - CFTEA con IVA: 126,78%.
+La tasa de interés punitorio en pesos es igual a la tasa de interés de
+financiación en su respectiva moneda. _
+Conforme lo dispuesto por la Ley 25.065 en su artículo 23 (inc.ñ), ponemos en
+su conocimiento que Banco Patagonia S.A. no aplica capitalización de intereses. _
+El pago mínimo está compuesto por el 10% de los consumos en 1 pago, el 10% del
+saldo financiado, el 25% de las compras de 2 a 6 cuotas, el 50% de las compras
+en 7 cuotas o más, el 100% de adelantos en efectivo en pesos y dólares, el 100%
+intereses y cargos del período, el 100% del pago mínimo anterior impago, el
+100% de todo saldo que exceda el límite de financiación asignado. _
+Si la operación se acordó en cuotas, el monto indicado en este resumen (y en el
+importe del cupón correspondiente) incluye los intereses por financiación
+conforme a la tasa que el comercio informó al efectuarse la transacción. _
+Orientación al Consumidor Prov. de Bs.As. 0800-222-9042. _
+Centro de Atención Exclusivo Visa Platinum: 0800-333-7528. Desde el exterior
+por cobro revertido:(54 11)4379-6200. _
+Si Usted es Monotributista, el crédito fiscal discriminado en el presente
+comprobante, sólo podrá ser computado a efectos del Régimen de Sostenimiento e
+Inclusión Fiscal para Pequeños Contribuyentes de la Ley N° 27.618 _
+Los intereses de financiación se calculan desde el Vto. de su resumen anterior. _
+*USTED DISPONE DE 30 DIAS DESDE LA RECEPCION PARA CUESTIONAR ESTE RESUMEN* _

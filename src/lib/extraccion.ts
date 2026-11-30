@@ -222,7 +222,7 @@ const FORMATO_COMPROBANTE = /^\d{6}[A-Z*]?$/;
  * formato y aparecer en el texto del PDF como TOKEN SUELTO (inicio de línea
  * o espacio antes, espacio o fin de línea después): así uno que la IA
  * inventó no convierte un cargo del banco en consumo, tampoco si coincide
- * con un pedazo de otro número ("045318" dentro de "000000045318123").
+ * con un pedazo de otro número ("012345" dentro de "000000012345678").
  *
  * `textoPdf` null es el camino de visión (PDF escaneado, sin texto): ahí no
  * hay contra qué verificar y alcanza con el formato.

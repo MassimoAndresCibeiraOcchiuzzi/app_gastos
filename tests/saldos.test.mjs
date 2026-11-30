@@ -7,12 +7,16 @@ import {
   leerPagoPesos,
   leerSaldoActual,
   leerSaldoAnterior,
+  leerMesCierre,
   leerSaldos,
   lineaDolares,
 } from "../src/lib/saldos.ts";
 import { TEXTO_NOVIEMBRE, TEXTO_OCTUBRE } from "./fixtures/patagonia.mjs";
 
-test("noviembre: saldos y pago leídos del texto de unpdf", () => {
+test("noviembre (texto completo): saldos y pago, salteando el encabezado", () => {
+  // El texto completo trae "SALDO ANTERIOR" primero en un encabezado sin
+  // importe ("VTO. ANTERIOR SALDO ANTERIOR $ U$S PROXIMO CIERRE").
+  assert.ok(TEXTO_NOVIEMBRE.includes("VTO. ANTERIOR SALDO ANTERIOR $ U$S PROXIMO CIERRE"));
   assert.equal(leerSaldoAnterior(TEXTO_NOVIEMBRE), 215062.47); // no el 44,99 de dólares
   assert.equal(leerSaldoActual(TEXTO_NOVIEMBRE), 280167.32); // no el U$S 199,68
   // Con TC: bruto = antes del TC, aplicado = después; el 25,80 es de dólares.
@@ -24,7 +28,7 @@ test("noviembre: saldos y pago leídos del texto de unpdf", () => {
   });
 });
 
-test("noviembre: 40.500,01 de pesos para dólares, saldo no cubierto 0", () => {
+test("noviembre (texto completo): 40.500,01 de pesos para dólares, saldo no cubierto 0", () => {
   const saldos = leerSaldos(TEXTO_NOVIEMBRE);
   assert.deepEqual(saldos, {
     saldoAnterior: 215062.47,
@@ -45,7 +49,7 @@ test("noviembre: 40.500,01 de pesos para dólares, saldo no cubierto 0", () => {
   assert.equal(DESCRIPCION_DOLARES, "Pesos usados para pagar dólares");
 });
 
-test("octubre: pago sin TC (bruto = aplicado), nada para dólares, no cubierto 0", () => {
+test("octubre (texto completo): pago sin TC (bruto = aplicado), nada para dólares, no cubierto 0", () => {
   const saldos = leerSaldos(TEXTO_OCTUBRE);
   assert.deepEqual(saldos, {
     saldoAnterior: 389444.54,
@@ -58,6 +62,13 @@ test("octubre: pago sin TC (bruto = aplicado), nada para dólares, no cubierto 0
     pagoEncontrado: true,
   });
   assert.equal(lineaDolares(saldos), null);
+});
+
+test("leerMesCierre con el texto completo: noviembre 2026-11, octubre 2026-10", () => {
+  // "CIERRE ACTUAL: 26 Nov 26" / "CIERRE ACTUAL: 29 Oct 26"; el "CIERRE
+  // ANTERIOR" que aparece después no manda.
+  assert.equal(leerMesCierre(TEXTO_NOVIEMBRE), "2026-11");
+  assert.equal(leerMesCierre(TEXTO_OCTUBRE), "2026-10");
 });
 
 test("pago parcial sin TC: no hay línea a importar; no cubierto positivo", () => {
@@ -118,8 +129,7 @@ test("sin texto (visión) o con saldos ilegibles: null, nunca números de la IA"
   );
 });
 
-test("leerMesCierre: el mes de la fecha que sigue a CIERRE ACTUAL, en varios formatos", async () => {
-  const { leerMesCierre } = await import("../src/lib/saldos.ts");
+test("leerMesCierre: el mes de la fecha que sigue a CIERRE ACTUAL, en varios formatos", () => {
   for (const [texto, mes] of [
     ["CIERRE ACTUAL 26/11/26 VENCIMIENTO ACTUAL 09/12/26", "2026-11"],
     ["CIERRE ACTUAL: 26.11.2026", "2026-11"],
@@ -137,34 +147,13 @@ test("leerMesCierre: el mes de la fecha que sigue a CIERRE ACTUAL, en varios for
   }
 });
 
-test("leerMesCierre: sin etiqueta, sin fecha o con fecha absurda da null (no adivina)", async () => {
-  const { leerMesCierre } = await import("../src/lib/saldos.ts");
+test("leerMesCierre: sin etiqueta, sin fecha o con fecha absurda da null (no adivina)", () => {
   for (const texto of [
     null, "", "Resumen cierre 26/11/2026", "CIERRE ACTUAL", "CIERRE ACTUAL 26/13/26",
     "CIERRE ACTUAL 26 Xyz 26", "CIERRE ACTUAL 26/11/1999",
   ]) {
     assert.equal(leerMesCierre(texto), null, JSON.stringify(texto));
   }
-});
-
-// Regresión: en el texto completo de unpdf la etiqueta aparece primero en el
-// encabezado, sin importe. Líneas reales del resumen de noviembre (líneas 15,
-// 16 y 45 del texto completo).
-test("leerSaldoAnterior saltea el encabezado sin importe (texto real de noviembre)", () => {
-  const texto = [
-    "VTO. ANTERIOR SALDO ANTERIOR $ U$S PROXIMO CIERRE",
-    "11 Nov 26 215062,47 44,99 30 Dic 26",
-    "30.10.26 CR IVA $ 21 % 7.028,93-",
-    "SALDO ANTERIOR 215.062,47 44,99",
-    "11.11.26 SU PAGO EN PESOS 215.062,47 TC1570,000 174.562,46- 25,80-",
-    "SALDO ACTUAL $ 280.167,32 U$S 199,68",
-  ].join("\n");
-  assert.equal(leerSaldoAnterior(texto), 215062.47);
-  const saldos = leerSaldos(texto);
-  assert.equal(saldos.saldoAnterior, 215062.47);
-  assert.equal(saldos.pesosParaDolares, 40500.01);
-  assert.equal(saldos.saldoNoCubierto, 0);
-  assert.equal(saldos.saldoActual, 280167.32);
 });
 
 test("las etiquetas sin importe (encabezados) no rompen ningún lector", () => {

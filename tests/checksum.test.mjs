@@ -2,11 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { calcularChecksum, TOLERANCIA_CHECKSUM } from "../src/lib/checksum.ts";
 import { clasificarItems, parsearRespuesta } from "../src/lib/extraccion.ts";
-import { leerSaldos, lineaDolares } from "../src/lib/saldos.ts";
+import { leerMesCierre, leerSaldos, lineaDolares } from "../src/lib/saldos.ts";
 import {
   BANCO_NOVIEMBRE,
   BANCO_OCTUBRE,
   CONSUMOS_NOVIEMBRE,
+  CONSUMOS_OCTUBRE,
   TEXTO_NOVIEMBRE,
   TEXTO_OCTUBRE,
   respuestaIA,
@@ -25,12 +26,16 @@ function importar(json, texto) {
   const { consumos, ajuste } = clasificarItems(r.items, texto);
   const saldos = leerSaldos(texto);
   const dolares = saldos ? lineaDolares(saldos) : null;
-  const movimientos = r2(
-    consumos.reduce((a, c) => a + c.monto, 0) + (ajuste?.neto ?? 0),
-  );
+  const totalConsumos = r2(consumos.reduce((a, c) => a + c.monto, 0));
+  const movimientos = r2(totalConsumos + (ajuste?.neto ?? 0));
   const pesosParaDolares = dolares?.monto ?? 0;
   const total = r2(movimientos + pesosParaDolares);
   return {
+    consumos,
+    ajuste,
+    totalConsumos,
+    dolares,
+    mesCierre: leerMesCierre(texto),
     movimientos,
     pesosParaDolares,
     total,
@@ -39,15 +44,25 @@ function importar(json, texto) {
   };
 }
 
-test("noviembre de punta a punta: 142.492,77 + 97.174,54 + 40.500,01 = 280.167,32 − 0", () => {
-  const { movimientos, pesosParaDolares, total, checksum } = importar(
+// De punta a punta con el texto completo de unpdf: la IA devuelve las líneas
+// en pesos (consumos con comprobante, cargos del banco sin él) y todo lo
+// demás (saldos, pago, línea de dólares, mes) sale del texto.
+
+test("noviembre de punta a punta (texto completo): 142.492,77 + 97.174,54 + 40.500,01 = 280.167,32 − 0", () => {
+  const r = importar(
     respuestaIA({ consumos: CONSUMOS_NOVIEMBRE, banco: BANCO_NOVIEMBRE }),
     TEXTO_NOVIEMBRE,
   );
-  assert.equal(movimientos, r2(142492.77 + 97174.54));
-  assert.equal(pesosParaDolares, 40500.01);
-  assert.equal(total, 280167.32);
-  assert.deepEqual(checksum, {
+  assert.equal(r.consumos.length, 5);
+  assert.equal(r.totalConsumos, 142492.77);
+  assert.deepEqual(r.consumos.map((c) => c.aviso ?? null), [null, null, null, null, null]);
+  assert.equal(r.ajuste.neto, 97174.54);
+  assert.equal(r.dolares.monto, 40500.01);
+  assert.equal(r.pesosParaDolares, 40500.01);
+  assert.equal(r.total, 280167.32);
+  assert.equal(r.saldos.saldoNoCubierto, 0);
+  assert.equal(r.mesCierre, "2026-11");
+  assert.deepEqual(r.checksum, {
     fuente: "saldos",
     esperado: 280167.32,
     diferencia: 0,
@@ -55,21 +70,26 @@ test("noviembre de punta a punta: 142.492,77 + 97.174,54 + 40.500,01 = 280.167,3
   });
 });
 
-test("octubre de punta a punta: 182.864,28 + 32.198,19 + 0 = 215.062,47 − 0", () => {
-  // Los consumos de octubre no están detallados en el fixture: uno que los
-  // representa, con su comprobante presente en el texto.
-  const texto = `${TEXTO_OCTUBRE}\n15.10.26 111111* CONSUMOS DE OCTUBRE 182.864,28`;
-  const { total, pesosParaDolares, checksum } = importar(
-    respuestaIA({
-      consumos: [["2026-10-15", "CONSUMOS DE OCTUBRE", "111111*", "182.864,28"]],
-      banco: BANCO_OCTUBRE,
-    }),
-    texto,
+test("octubre de punta a punta (texto completo): 182.864,28 + 32.198,19 + 0 = 215.062,47 − 0", () => {
+  const r = importar(
+    respuestaIA({ consumos: CONSUMOS_OCTUBRE, banco: BANCO_OCTUBRE }),
+    TEXTO_OCTUBRE,
   );
-  assert.equal(pesosParaDolares, 0);
-  assert.equal(total, 215062.47);
-  assert.equal(checksum.diferencia, 0);
-  assert.equal(checksum.hayDiferencia, false);
+  assert.equal(r.consumos.length, 9);
+  assert.equal(r.totalConsumos, 182864.28);
+  assert.ok(r.consumos.every((c) => !c.aviso));
+  assert.equal(r.ajuste.neto, 32198.19);
+  assert.equal(r.dolares, null);
+  assert.equal(r.pesosParaDolares, 0);
+  assert.equal(r.total, 215062.47);
+  assert.equal(r.saldos.saldoNoCubierto, 0);
+  assert.equal(r.mesCierre, "2026-10");
+  assert.deepEqual(r.checksum, {
+    fuente: "saldos",
+    esperado: 215062.47,
+    diferencia: 0,
+    hayDiferencia: false,
+  });
 });
 
 const conSaldos = (saldoAnterior, pago, saldoActual) =>

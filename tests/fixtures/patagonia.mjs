@@ -1,30 +1,19 @@
 /**
- * Texto real que devuelve unpdf para los resúmenes Visa de Banco Patagonia
- * (sólo las líneas que importan), y lo que tiene que devolver la IA por cada
- * línea en pesos: [descripcion, comprobante, monto_texto]. Las líneas de
- * octubre repetidas son reales: van dos veces.
+ * Texto completo que devuelve unpdf para los resúmenes Visa de Banco
+ * Patagonia (anonimizado: titular, tarjetas y números de cuenta/socio), y lo
+ * que tiene que devolver la IA por cada línea en pesos:
+ * consumos [fecha, descripcion, comprobante, monto_texto] y líneas del banco
+ * [fecha, descripcion, monto_texto]. Las líneas de dólares (USD) y las de
+ * pago no van: no se importan. Las líneas de octubre repetidas son reales.
  */
 
-export const TEXTO_NOVIEMBRE = [
-  "SALDO ANTERIOR 215.062,47 44,99",
-  "30.10.26 CR IVA $ 21 % 7.028,93-",
-  "30.10.26 BONIFIC. COMIS. PROD. PAT 33.471,08-",
-  "11.11.26 SU PAGO EN PESOS 215.062,47 TC1570,000 174.562,46- 25,80-",
-  "11.11.26 SU PAGO EN USD 44,99-",
-  "11.11.26 DEV.IMP. RG 5617 30%( 69374,58) 20.812,37- _",
-  "02.06.26 578843* MERPAGO*MIXDEALSA Cuota 06/06 42.247,99",
-  "29.10.26 054284* CLUB ATLETICO RI 000000045318123 49.300,00",
-  "30.10.26 993769 Amazon.com*VG7L18YP3 USD 220,49 220,49",
-  "16.11.26 156359K MERPAGO*MOVISAPPHOGAR 33.046,78",
-  "25.11.26 521685P GOOGLE *YouTubeP P1qhFO53 10.299,00",
-  "26.11.26 843322V Spotify P49B7925 Spotify P49B792572 7.599,00",
-  "30.10.26 COMIS. PROD. PAT. PLUS PREMIUM 33.471,08",
-  "26.11.26 DB IVA $ 21% 33.471,08 7.028,93",
-  "26.11.26 IIBB PERCEP-CABA 2,00%( 17898,00) 357,96",
-  "26.11.26 IVA RG 4240 21%( 17898,00) 3.758,58",
-  "26.11.26 DB.RG 5617 30% ( 379567,92 ) 113.870,37",
-  "SALDO ACTUAL $ 280.167,32 U$S 199,68",
-].join("\n");
+import { readFileSync } from "node:fs";
+
+const leer = (nombre) =>
+  readFileSync(new URL(`./${nombre}`, import.meta.url), "utf8");
+
+export const TEXTO_NOVIEMBRE = leer("patagonia-noviembre.txt");
+export const TEXTO_OCTUBRE = leer("patagonia-octubre.txt");
 
 export const CONSUMOS_NOVIEMBRE = [
   ["2026-06-02", "MERPAGO*MIXDEALSA Cuota 06/06", "578843*", "42.247,99"],
@@ -45,21 +34,17 @@ export const BANCO_NOVIEMBRE = [
   ["2026-11-26", "DB.RG 5617 30%", "113.870,37"],
 ];
 
-export const TEXTO_OCTUBRE = [
-  "SALDO ANTERIOR 389.444,54",
-  "29.09.26 SU PAGO EN PESOS 389.444,54-",
-  "30.09.26 CR IVA $ 21 % 2.212,81-",
-  "30.09.26 BONIFIC. COMIS. PROD. PAT 10.537,19-",
-  "05.10.26 DEV.IMP. RG 5617 30%( 25286,88) 7.586,06- _",
-  "30.09.26 COMIS. PROD. PAT. CLáSICA MAS 10.537,19",
-  "29.10.26 DB IVA $ 21% 10.537,19 2.212,81",
-  "29.10.26 IIBB PERCEP-CABA 2,00%( 17898,00) 357,96",
-  "29.10.26 IIBB PERCEP-CABA 2,00%( 17898,00) 357,96",
-  "29.10.26 IVA RG 4240 21%( 17898,00) 3.758,58",
-  "29.10.26 IVA RG 4240 21%( 17898,00) 3.758,58",
-  "29.10.26 DB.RG 5617 30% ( 105170,58 ) 31.551,17",
-  "SALDO ACTUAL $ 215.062,47 U$S 44,99",
-].join("\n");
+export const CONSUMOS_OCTUBRE = [
+  ["2026-05-13", "MERPAGO*NIKEARGENTINA Cuota 06/06", "169692*", "29.999,83"],
+  ["2026-06-02", "MERPAGO*MIXDEALSA Cuota 05/06", "578843*", "42.247,99"],
+  ["2026-09-25", "GOOGLE *YouTubeP", "355807Q", "10.299,00"],
+  ["2026-09-25", "MERPAGO*MOVISAPPHOGAR", "205294K", "25.499,98"],
+  ["2026-09-26", "Spotify P474D904", "313921V", "7.599,00"],
+  ["2026-10-01", "CLUB ATLETICO RI", "053152*", "48.400,00"],
+  ["2026-10-03", "SUBE VIAJES - BUSES", "161300K", "920,48"],
+  ["2026-10-25", "GOOGLE *YouTubeP", "784879P", "10.299,00"],
+  ["2026-10-26", "Spotify P4873827", "670007V", "7.599,00"],
+];
 
 export const BANCO_OCTUBRE = [
   ["2026-09-30", "CR IVA $ 21 %", "2.212,81-"],
