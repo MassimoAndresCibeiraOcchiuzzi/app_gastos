@@ -146,3 +146,39 @@ test("leerMesCierre: sin etiqueta, sin fecha o con fecha absurda da null (no adi
     assert.equal(leerMesCierre(texto), null, JSON.stringify(texto));
   }
 });
+
+// Regresión: en el texto completo de unpdf la etiqueta aparece primero en el
+// encabezado, sin importe. Líneas reales del resumen de noviembre (líneas 15,
+// 16 y 45 del texto completo).
+test("leerSaldoAnterior saltea el encabezado sin importe (texto real de noviembre)", () => {
+  const texto = [
+    "VTO. ANTERIOR SALDO ANTERIOR $ U$S PROXIMO CIERRE",
+    "11 Nov 26 215062,47 44,99 30 Dic 26",
+    "30.10.26 CR IVA $ 21 % 7.028,93-",
+    "SALDO ANTERIOR 215.062,47 44,99",
+    "11.11.26 SU PAGO EN PESOS 215.062,47 TC1570,000 174.562,46- 25,80-",
+    "SALDO ACTUAL $ 280.167,32 U$S 199,68",
+  ].join("\n");
+  assert.equal(leerSaldoAnterior(texto), 215062.47);
+  const saldos = leerSaldos(texto);
+  assert.equal(saldos.saldoAnterior, 215062.47);
+  assert.equal(saldos.pesosParaDolares, 40500.01);
+  assert.equal(saldos.saldoNoCubierto, 0);
+  assert.equal(saldos.saldoActual, 280167.32);
+});
+
+test("las etiquetas sin importe (encabezados) no rompen ningún lector", () => {
+  const texto = [
+    "SALDO ACTUAL $ U$S",
+    "SU PAGO EN PESOS",
+    "SALDO ANTERIOR $ U$S",
+    "SALDO ANTERIOR 100.000,00",
+    "SU PAGO EN PESOS 100.000,00-",
+    "SALDO ACTUAL $ 50.000,00 U$S 0,00",
+  ].join("\n");
+  assert.equal(leerSaldoActual(texto), 50000);
+  assert.deepEqual(leerPagoPesos(texto), { bruto: 100000, aplicado: 100000, usd: null, encontrado: true });
+  assert.equal(leerSaldos(texto).saldoNoCubierto, 0);
+  // Una línea de pago con números pero ilegible (TC sin aplicado) sí anula.
+  assert.equal(leerPagoPesos("SU PAGO EN PESOS 100.000,00 TC1570,000 xx"), null);
+});

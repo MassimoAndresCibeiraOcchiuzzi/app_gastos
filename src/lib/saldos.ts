@@ -59,17 +59,32 @@ function tokensDespuesDe(linea: string, marca: RegExp): string[] {
 
 const lineas = (texto: string) => texto.split(/\r?\n/);
 
-/** SALDO ANTERIOR en pesos: el primer número de su línea. */
+/**
+ * SALDO ANTERIOR en pesos: el primer número de la primera línea con la
+ * etiqueta que TENGA un importe después. En el texto completo de unpdf la
+ * etiqueta aparece antes en el encabezado, sin número ("VTO. ANTERIOR SALDO
+ * ANTERIOR $ U$S PROXIMO CIERRE"): esas líneas se saltean.
+ */
 export function leerSaldoAnterior(texto: string): number | null {
-  const linea = lineas(texto).find((l) => /\bSALDO ANTERIOR\b/i.test(l));
-  if (!linea) return null;
-  return primerImporte(tokensDespuesDe(linea, /\bSALDO ANTERIOR\b/i));
+  for (const linea of lineas(texto)) {
+    if (!/\bSALDO ANTERIOR\b/i.test(linea)) continue;
+    const valor = primerImporte(tokensDespuesDe(linea, /\bSALDO ANTERIOR\b/i));
+    if (valor !== null) return valor;
+  }
+  return null;
 }
 
-/** SALDO ACTUAL en pesos: el número que sigue a "SALDO ACTUAL $". */
+/**
+ * SALDO ACTUAL en pesos: el número que sigue a "SALDO ACTUAL $", en la
+ * primera aparición donde ese número sea un importe (por si un encabezado
+ * trae la etiqueta sin valor).
+ */
 export function leerSaldoActual(texto: string): number | null {
-  const m = /\bSALDO ACTUAL\s*\$\s*(\S+)/i.exec(texto);
-  return m ? parseImporteBanco(m[1]) : null;
+  for (const m of texto.matchAll(/\bSALDO ACTUAL\s*\$\s*(\S+)/gi)) {
+    const valor = parseImporteBanco(m[1]);
+    if (valor !== null) return valor;
+  }
+  return null;
 }
 
 /**
@@ -91,8 +106,10 @@ export function leerPagoPesos(texto: string): {
 
   for (const linea of lineas(texto)) {
     if (!/\bSU PAGO EN PESOS\b/i.test(linea)) continue;
-    encontrado = true;
     const tokens = tokensDespuesDe(linea, /\bSU PAGO EN PESOS\b/i);
+    // Sin ningún importe después de la etiqueta es un encabezado, no un pago.
+    if (primerImporte(tokens) === null) continue;
+    encontrado = true;
     const iTc = tokens.findIndex((t) => /^TC/i.test(t));
 
     if (iTc === -1) {
