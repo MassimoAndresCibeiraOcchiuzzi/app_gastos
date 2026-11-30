@@ -169,3 +169,43 @@ export function lineaDolares(saldos: SaldosResumen): LineaDolares | null {
     }. Esos pesos se vuelven a cobrar ahora; cuando cargues los dólares a mano, cargá lo que te debitan (U$S del SALDO ACTUAL), no la suma de consumos en dólares`,
   };
 }
+
+const MESES_ABREV: Record<string, number> = {
+  ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6,
+  JUL: 7, AGO: 8, SEP: 9, SET: 9, OCT: 10, NOV: 11, DIC: 12,
+};
+
+/**
+ * El mes ("YYYY-MM") de la fecha que sigue a "CIERRE ACTUAL", o null si no
+ * está o no se puede leer. Tolera el formato numérico ("26/11/26",
+ * "26.11.2026", "26-11-26") y el de los resúmenes Visa con el mes en letras
+ * ("26 Nov 26"), y que la fecha venga en la línea siguiente (unpdf pierde las
+ * columnas): mira los primeros 80 caracteres después de la etiqueta.
+ *
+ * Los resúmenes se cargan en el mes de su CIERRE: así se precarga el selector.
+ */
+export function leerMesCierre(texto: string | null): string | null {
+  if (!texto) return null;
+  const m = /\bCIERRE ACTUAL\b/i.exec(texto);
+  if (!m) return null;
+  const tramo = texto.slice(m.index + m[0].length, m.index + m[0].length + 80);
+
+  let mes: number | null = null;
+  let anio: number | null = null;
+  const numerica = /(\d{1,2})[./-](\d{1,2})[./-](\d{2}|\d{4})(?!\d)/.exec(tramo);
+  const enLetras = /(\d{1,2})[\s.-]+([A-Za-z]{3})[a-z]*\.?[\s.-]+(\d{2}|\d{4})(?!\d)/.exec(tramo);
+  // La que aparece primero en el tramo.
+  const primera =
+    numerica && (!enLetras || numerica.index <= enLetras.index) ? "numerica" : enLetras ? "letras" : null;
+  if (primera === "numerica" && numerica) {
+    mes = Number(numerica[2]);
+    anio = Number(numerica[3]);
+  } else if (primera === "letras" && enLetras) {
+    mes = MESES_ABREV[enLetras[2].toUpperCase()] ?? null;
+    anio = Number(enLetras[3]);
+  }
+  if (mes === null || anio === null || mes < 1 || mes > 12) return null;
+  if (anio < 100) anio += 2000;
+  if (anio < 2000 || anio > 2100) return null;
+  return `${anio}-${String(mes).padStart(2, "0")}`;
+}

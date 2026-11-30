@@ -432,14 +432,20 @@ Si la tabla no existe o la búsqueda falla, se importa sin el aviso.
 
 ### Qué fecha se guarda
 
-**La del mes en que pagás el resumen, no la de la compra.** Una cuota 3 de 6 se
-compró hace meses pero la plata sale este mes, así que imputarla a la fecha de
-compra desordenaría todos los meses.
+**El día 1 del mes de cierre del resumen, no la de la compra.** Una cuota 3 de
+6 se compró hace meses pero entra en este resumen, así que imputarla a la fecha
+de compra desordenaría todos los meses.
 
-Antes de subir el PDF elegís el **mes del resumen** (por defecto, el actual).
-Todas las filas se cargan con el día 1 de ese mes. La fecha de compra original
-que extrae la IA se muestra debajo de cada fila como referencia y la indicación
-de cuota queda dentro de la descripción (`SMARTPHONE XYZ - Cuota 03/06`).
+El **mes del resumen** se completa solo al analizar el PDF: el código lee la
+fecha que sigue a `CIERRE ACTUAL` (`leerMesCierre` en `src/lib/saldos.ts`,
+acepta `26/11/26`, `26.11.2026` y `26 Nov 26`) y precarga ese mes. Sigue siendo
+editable; si lo elegiste a mano antes de analizar, se respeta y la revisión
+avisa si no coincide con el cierre. Si no encuentra la fecha, lo dice y deja el
+mes como estaba. Todas las filas se cargan con el día 1 de ese mes. En la
+revisión, el campo de fecha lo dibuja el navegador: en Chrome en inglés el 1 de
+noviembre se ve "11/01/2026". La fecha de compra original que extrae la IA se
+muestra debajo de cada fila como referencia (`dd/mm/aaaa`) y la indicación de
+cuota queda dentro de la descripción (`SMARTPHONE XYZ - Cuota 03/06`).
 
 La fecha sigue siendo editable por fila. Si la cambiás a mano, esa fila queda
 marcada y cambiar el mes del resumen ya no la pisa; hay un enlace para
@@ -534,7 +540,7 @@ El corazón de la app: un ingreso o egreso por fila.
 | Columna | Tipo | Para qué |
 | --- | --- | --- |
 | `id` | `uuid` | Clave primaria (autogenerada). |
-| `fecha` | `date` | Entre 2000 y 2100 (`check`). Fecha imputada. En un alta manual es la que elegís; en un import es el **día 1 del mes en que pagás el resumen** (ver [Qué fecha se guarda](#qué-fecha-se-guarda)). |
+| `fecha` | `date` | Entre 2000 y 2100 (`check`). Fecha imputada. En un alta manual es la que elegís; en un import es el **día 1 del mes de cierre del resumen** (ver [Qué fecha se guarda](#qué-fecha-se-guarda)). |
 | `descripcion` | `text` | Texto libre: el comercio o el concepto. Hasta 200 caracteres (`check`). |
 | `monto` | `numeric(14,2)` | Importe, nunca 0. Positivo, salvo el ítem de ajuste de impuestos (egreso de "Ajustes tarjeta"), el único que puede ser negativo (`check`). |
 | `tipo` | `text` | `'ingreso'` o `'egreso'` (con `check`). |

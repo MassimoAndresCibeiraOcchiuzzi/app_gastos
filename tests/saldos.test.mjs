@@ -117,3 +117,32 @@ test("sin texto (visión) o con saldos ilegibles: null, nunca números de la IA"
     "No pudimos leer los saldos del resumen; el arrastre y la validación no están disponibles",
   );
 });
+
+test("leerMesCierre: el mes de la fecha que sigue a CIERRE ACTUAL, en varios formatos", async () => {
+  const { leerMesCierre } = await import("../src/lib/saldos.ts");
+  for (const [texto, mes] of [
+    ["CIERRE ACTUAL 26/11/26 VENCIMIENTO ACTUAL 09/12/26", "2026-11"],
+    ["CIERRE ACTUAL: 26.11.2026", "2026-11"],
+    ["CIERRE ACTUAL 26-11-26", "2026-11"],
+    ["CIERRE ACTUAL 26 Nov 26 VENCIMIENTO ACTUAL 09 Dic 26", "2026-11"],
+    ["CIERRE ACTUAL 29 Oct 2026", "2026-10"],
+    ["CIERRE ACTUAL 02 Sep 26", "2026-09"],
+    ["CIERRE ACTUAL 30 Dic 26", "2026-12"],
+    // La fecha en la línea siguiente (unpdf pierde las columnas).
+    ["CIERRE ACTUAL VENCIMIENTO ACTUAL\n26 Nov 26 09 Dic 26", "2026-11"],
+    // Con "CIERRE ANTERIOR" antes: manda el actual.
+    ["CIERRE ANTERIOR 29 Oct 26\nCIERRE ACTUAL 26 Nov 26", "2026-11"],
+  ]) {
+    assert.equal(leerMesCierre(texto), mes, JSON.stringify(texto));
+  }
+});
+
+test("leerMesCierre: sin etiqueta, sin fecha o con fecha absurda da null (no adivina)", async () => {
+  const { leerMesCierre } = await import("../src/lib/saldos.ts");
+  for (const texto of [
+    null, "", "Resumen cierre 26/11/2026", "CIERRE ACTUAL", "CIERRE ACTUAL 26/13/26",
+    "CIERRE ACTUAL 26 Xyz 26", "CIERRE ACTUAL 26/11/1999",
+  ]) {
+    assert.equal(leerMesCierre(texto), null, JSON.stringify(texto));
+  }
+});

@@ -14,7 +14,7 @@ import {
   traerReglas,
 } from "@/lib/consultas";
 import { esComercioFijo } from "@/lib/fijos";
-import { leerSaldos, lineaDolares } from "@/lib/saldos";
+import { leerMesCierre, leerSaldos, lineaDolares } from "@/lib/saldos";
 import { aplicarReglas } from "@/lib/reglas";
 import {
   LARGO_FIRMA_PDF,
@@ -330,6 +330,9 @@ export async function POST(request: NextRequest) {
         ilegibles: resultado.ilegibles,
         saldos,
         dolares,
+        // El mes del CIERRE ACTUAL, leído del texto: precarga el mes del
+        // resumen. null si no se encontró (o en el camino de visión).
+        mesCierre: leerMesCierre(extraido?.texto ?? null),
         // Vuelve con la confirmación: se registra recién si se importa.
         hash,
       },

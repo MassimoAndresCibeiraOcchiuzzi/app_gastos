@@ -22,7 +22,8 @@ export default async function Importar({
 
   const { mes: mesPedido } = await searchParams;
   // El `mes` de la URL sólo mantiene la navegación coherente entre pestañas.
-  // El del resumen arranca siempre en el mes actual, que es cuando se paga.
+  // El del resumen arranca en el mes actual y, al analizar el PDF, pasa al mes
+  // de su CIERRE ACTUAL (ver ImportarPdf).
   const mes = esMesValido(mesPedido) ? mesPedido : mesActual();
   const categoriasUsuario = await traerCategoriasUsuario();
 
@@ -34,8 +35,8 @@ export default async function Importar({
       <div>
         <h1 className="text-lg font-semibold">Importar resumen</h1>
         <p className="mt-1 text-sm opacity-60">
-          Elegí el mes en que pagás el resumen, subí el PDF y la IA extrae los
-          movimientos. Los revisás, corregís lo que haga falta y recién ahí se
+          Subí el PDF y la IA extrae los movimientos; el mes de cierre del
+          resumen se completa solo con el que trae el PDF. Los revisás, corregís lo que haga falta y recién ahí se
           guardan.
         </p>
       </div>

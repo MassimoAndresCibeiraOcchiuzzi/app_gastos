@@ -46,7 +46,7 @@ const ETIQUETA = "text-[11px] font-medium opacity-60";
 type Fila = {
   id: number;
   incluir: boolean;
-  /** La que se guarda: el mes en que pagás el resumen. */
+  /** La que se guarda: el día 1 del mes de cierre del resumen. */
   fecha: string;
   /** La de la compra, sólo de referencia. En cuotas puede ser vieja. */
   fechaOriginal: string;
@@ -101,7 +101,7 @@ type Estado =
   | "listo";
 
 /**
- * Lo que se guarda es el mes en que pagás el resumen, no la fecha de compra:
+ * Lo que se guarda es el mes de cierre del resumen, no la fecha de compra:
  * una cuota 3 de 6 se compró hace meses pero la plata sale ahora. La fecha
  * original queda a la vista como referencia.
  *
@@ -228,6 +228,13 @@ export default function ImportarPdf({
   /** La diferencia que el usuario tildó como revisada (o null). */
   const [revisadaEn, setRevisadaEn] = useState<number | null>(null);
   const [mesResumen, setMesResumen] = useState(mesPorDefecto);
+  /**
+   * Si el usuario eligió el mes a mano antes de analizar. Si no, al analizar
+   * se precarga con el mes del CIERRE ACTUAL que trae el PDF.
+   */
+  const [mesElegidoAMano, setMesElegidoAMano] = useState(false);
+  /** El mes de cierre leído del PDF ("YYYY-MM"), o null si no se encontró. */
+  const [mesCierre, setMesCierre] = useState<string | null>(null);
   // Arranca en "Tarjeta": es el medio de pago del resumen. El rubro va en la
   // categoría de cada fila. Se puede cambiar (p. ej. "Visa", "Mastercard").
   const [cuenta, setCuenta] = useState(CUENTA_IMPORTACION);
@@ -319,7 +326,15 @@ export default function ImportarPdf({
 
       const items = (cuerpo?.items ?? []) as ItemExtraido[];
       const ajusteResp = (cuerpo?.ajuste ?? null) as Ajuste | null;
-      const imputacion = primerDia(mesResumen);
+      // El mes: el del CIERRE ACTUAL del PDF, salvo que lo hayas elegido a mano.
+      const cierre =
+        typeof cuerpo?.mesCierre === "string" && esMesValido(cuerpo.mesCierre)
+          ? (cuerpo.mesCierre as string)
+          : null;
+      const mes = cierre && !mesElegidoAMano ? cierre : mesResumen;
+      setMesCierre(cierre);
+      setMesResumen(mes);
+      const imputacion = primerDia(mes);
 
       const descartadosResp = (cuerpo?.descartados ?? []) as Descartado[];
 
@@ -373,6 +388,7 @@ export default function ImportarPdf({
   /** Cambiar el mes reimputa todas las filas menos las que tocaste a mano. */
   function cambiarMes(mes: string) {
     setMesResumen(mes);
+    setMesElegidoAMano(true);
     if (!esMesValido(mes)) return;
     const nueva = primerDia(mes);
     setFilas((fs) =>
@@ -470,6 +486,9 @@ export default function ImportarPdf({
     setIlegibles([]);
     setSaldos(null);
     setRevisadaEn(null);
+    // Otro resumen, otro cierre: el próximo análisis vuelve a precargar el mes.
+    setMesElegidoAMano(false);
+    setMesCierre(null);
     setCuenta(CUENTA_IMPORTACION);
     setError(null);
     setEstado("vacio");
@@ -695,8 +714,9 @@ export default function ImportarPdf({
               className={`${INPUT} mt-1.5 max-w-[11rem]`}
             />
             <p className="mt-1.5 text-xs opacity-60">
-              El mes en que pagás este resumen. Todos los movimientos se van a
-              registrar ahí, no en la fecha de la compra original.
+              El mes de cierre del resumen. Al analizarlo se completa solo con
+              el CIERRE ACTUAL del PDF. Todos los movimientos se van a registrar
+              ahí, no en la fecha de la compra original.
             </p>
           </div>
 
@@ -860,6 +880,19 @@ export default function ImportarPdf({
             La fecha de compra queda abajo de cada fila, sólo como referencia;
             si cambiás una a mano, cambiar el mes ya no la pisa.
           </p>
+
+          {mesCierre === null ? (
+            <p className="-mt-2 text-xs text-amber-700 dark:text-amber-400">
+              No encontramos la fecha de CIERRE ACTUAL en el PDF: revisá que el
+              mes del resumen sea el de cierre.
+            </p>
+          ) : mesCierre !== mesResumen ? (
+            <p className="-mt-2 text-xs text-amber-700 dark:text-amber-400">
+              El resumen cierra en{" "}
+              <span className="first-letter:uppercase">{nombreMes(mesCierre)}</span>
+              , pero elegiste otro mes.
+            </p>
+          ) : null}
 
           {saldos === null && (
             <p
