@@ -86,6 +86,29 @@ export function parsearMonto(entrada: string): number | null {
   return redondearCentavos(numero);
 }
 
+/**
+ * Un importe tal como lo imprime el resumen del banco: punto de miles
+ * opcional, coma decimal con 2 dígitos, y el signo con un "-" al final
+ * ("7.028,93-") o al principio ("-7.028,93"). "$" y espacios se ignoran.
+ *
+ * Estricta a propósito, a diferencia de `parsearMonto`: no adivina si un
+ * punto es decimal ni acepta un número sin centavos. Si el texto no tiene
+ * exactamente ese formato devuelve null, y quien llama decide qué hacer en
+ * vez de importar un monto mal leído.
+ */
+export function parseImporteBanco(texto: string): number | null {
+  if (typeof texto !== "string") return null;
+  const limpio = texto.replace(/[\s$\u00a0]/g, "");
+  const m = /^(-?)((?:\d{1,3}(?:\.\d{3})+)|\d+),(\d{2})(-?)$/.exec(limpio);
+  if (!m) return null;
+  const [, signoInicial, entero, centavos, signoFinal] = m;
+  // Un "-" a cada lado no es un formato del banco: mejor no adivinar.
+  if (signoInicial && signoFinal) return null;
+  const valor = Number(`${entero.replace(/\./g, "")}.${centavos}`);
+  if (!Number.isFinite(valor)) return null;
+  return redondearCentavos(signoInicial || signoFinal ? -valor : valor);
+}
+
 // ---------------------------------------------------------------- fechas
 
 /** Fecha de hoy en hora argentina, como "YYYY-MM-DD". */

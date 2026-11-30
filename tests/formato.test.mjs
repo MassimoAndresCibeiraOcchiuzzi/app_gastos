@@ -157,3 +157,31 @@ test("validación de mes y fecha", () => {
   assert.equal(esFechaISO("2024-02-29"), true);
   assert.equal(esFechaISO("hoy"), false);
 });
+
+test("parseImporteBanco: formato del resumen, con el signo al final o al principio", async () => {
+  const { parseImporteBanco } = await import("../src/lib/formato.ts");
+  // Los casos del pedido, sacados del texto real de unpdf.
+  assert.equal(parseImporteBanco("7.028,93-"), -7028.93);
+  assert.equal(parseImporteBanco("33.471,08-"), -33471.08);
+  assert.equal(parseImporteBanco("20.812,37-"), -20812.37);
+  assert.equal(parseImporteBanco("113.870,37"), 113870.37);
+  assert.equal(parseImporteBanco("215062,47"), 215062.47);
+  // Más variantes del mismo formato.
+  assert.equal(parseImporteBanco("-7.028,93"), -7028.93);
+  assert.equal(parseImporteBanco("$ 280.167,32"), 280167.32);
+  assert.equal(parseImporteBanco("1.250.000,00"), 1250000);
+  assert.equal(parseImporteBanco("357,96"), 357.96);
+  assert.equal(parseImporteBanco("0,01"), 0.01);
+  assert.equal(parseImporteBanco(" 44,99- "), -44.99);
+});
+
+test("parseImporteBanco: lo que no es el formato del banco da null (no adivina)", async () => {
+  const { parseImporteBanco } = await import("../src/lib/formato.ts");
+  for (const texto of [
+    "", "abc", "1234", "1234.56", "1,234.56", "12.500", "7.028,9", "7.028,935",
+    "7.02,93", "1.2345,00", "-7.028,93-", "7.028,93--", "TC1570,000", "(17898,00)", "_",
+  ]) {
+    assert.equal(parseImporteBanco(texto), null, JSON.stringify(texto));
+  }
+  assert.equal(parseImporteBanco(undefined), null);
+});
