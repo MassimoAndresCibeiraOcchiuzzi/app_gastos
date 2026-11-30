@@ -95,6 +95,34 @@ test("un comprobante que no está en el PDF se trata como null", () => {
   assert.equal(ajuste.neto, 33471.08);
 });
 
+test("un comprobante que sólo aparece como pedazo de otro número se trata como null", () => {
+  // "045318" está dentro de "000000045318123" (la referencia del club), pero
+  // no como token suelto.
+  const item = (comprobante) => ({ comprobante, descripcion: "X", monto: 1, fecha: "", categoria: "" });
+  assert.ok(TEXTO_NOVIEMBRE.includes("045318"));
+  assert.equal(tieneComprobante(item("045318"), TEXTO_NOVIEMBRE), false);
+  // Ni pegado a otro texto, ni sin el "*" que lo sigue en el PDF.
+  assert.equal(tieneComprobante(item("578843"), TEXTO_NOVIEMBRE), false);
+  // Como token suelto, sí: "054284*" está entre espacios.
+  assert.equal(tieneComprobante(item("054284*"), TEXTO_NOVIEMBRE), true);
+
+  const { consumos, ajuste } = procesar(
+    respuestaIA({ consumos: [["2026-10-29", "CLUB ATLETICO RI", "045318", "49.300,00"]] }),
+    TEXTO_NOVIEMBRE,
+  );
+  assert.equal(ajuste, null);
+  assert.equal(consumos[0].comprobante, null);
+  assert.equal(consumos[0].aviso, AVISO_SIN_COMPROBANTE);
+});
+
+test("comprobante como token al principio o al final de una línea", () => {
+  const item = (comprobante) => ({ comprobante, descripcion: "X", monto: 1, fecha: "", categoria: "" });
+  assert.equal(tieneComprobante(item("123456"), "123456 COMERCIO 1,00\notra"), true);
+  assert.equal(tieneComprobante(item("123456"), "linea\nCOMERCIO 123456"), true);
+  assert.equal(tieneComprobante(item("123456"), "COMERCIO 1234567 1,00"), false);
+  assert.equal(tieneComprobante(item("123456"), "COMERCIO X123456 1,00"), false);
+});
+
 test("un comprobante con formato inválido se trata como null", () => {
   for (const c of ["12345", "1234567", "578843**", "abc123", "", "P1qhFO53"]) {
     assert.equal(

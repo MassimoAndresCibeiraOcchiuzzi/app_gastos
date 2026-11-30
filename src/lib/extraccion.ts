@@ -219,8 +219,10 @@ const FORMATO_COMPROBANTE = /^\d{6}[A-Z*]?$/;
 
 /**
  * ¿La línea trae un comprobante de consumo creíble? Tiene que tener el
- * formato y aparecer literalmente en el texto del PDF: así uno que la IA
- * inventó no convierte un cargo del banco en consumo.
+ * formato y aparecer en el texto del PDF como TOKEN SUELTO (inicio de línea
+ * o espacio antes, espacio o fin de línea después): así uno que la IA
+ * inventó no convierte un cargo del banco en consumo, tampoco si coincide
+ * con un pedazo de otro número ("045318" dentro de "000000045318123").
  *
  * `textoPdf` null es el camino de visión (PDF escaneado, sin texto): ahí no
  * hay contra qué verificar y alcanza con el formato.
@@ -228,7 +230,9 @@ const FORMATO_COMPROBANTE = /^\d{6}[A-Z*]?$/;
 export function tieneComprobante(item: ItemExtraido, textoPdf: string | null): boolean {
   const c = item.comprobante;
   if (typeof c !== "string" || !FORMATO_COMPROBANTE.test(c)) return false;
-  return textoPdf === null || textoPdf.includes(c);
+  if (textoPdf === null) return true;
+  const escapado = c.replace(/[*]/g, "\\*");
+  return new RegExp(`(?:^|\\s)${escapado}(?=\\s|$)`, "m").test(textoPdf);
 }
 
 export const AVISO_SIN_COMPROBANTE = "Sin comprobante: revisá si es un cargo del banco";

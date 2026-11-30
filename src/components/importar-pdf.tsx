@@ -30,6 +30,12 @@ import {
 } from "@/lib/extraccion";
 import { admiteFijo, type PedidoFijo } from "@/lib/fijos";
 import { claveComercio, type PedidoRegla } from "@/lib/reglas";
+import {
+  AVISO_SIN_SALDOS,
+  DESCRIPCION_ARRASTRE,
+  type LineaArrastre,
+  type SaldosResumen,
+} from "@/lib/saldos";
 import type { EntradaTransaccion } from "@/lib/validacion";
 
 const INPUT = CAMPO_COMPACTO;
@@ -76,6 +82,13 @@ type Fila = {
   motivoDescarte?: string;
   /** Aviso de la clasificación ("Sin comprobante: …"), para revisar la fila. */
   aviso?: string;
+  /**
+   * La línea de arrastre del resumen anterior (saldo anterior − pago). Es un
+   * ajuste como el de impuestos: egreso de "Ajustes tarjeta", con su signo.
+   */
+  esArrastre?: boolean;
+  /** Viene destildada para revisarla: "Marcar todas" no la incluye. */
+  revisarAntes?: boolean;
 };
 
 type Estado =
@@ -161,6 +174,33 @@ function aFilaAjuste(ajuste: Ajuste, id: number, fechaImputacion: string): Fila 
   };
 }
 
+/** La línea de arrastre: un ajuste más, con el monto leído de los saldos. */
+function aFilaArrastre(
+  arrastre: LineaArrastre,
+  id: number,
+  fechaImputacion: string,
+): Fila {
+  return {
+    id,
+    incluir: arrastre.incluir,
+    fecha: fechaImputacion,
+    fechaOriginal: fechaImputacion,
+    fechaEditada: false,
+    descripcion: DESCRIPCION_ARRASTRE,
+    monto: arrastre.monto.toFixed(2),
+    tipo: "egreso",
+    categoria: CATEGORIA_AJUSTES,
+    categoriaInicial: CATEGORIA_AJUSTES,
+    recordar: false,
+    fijo: false,
+    fijoSugerido: false,
+    esAjuste: true,
+    esArrastre: true,
+    revisarAntes: !arrastre.incluir,
+    aviso: arrastre.aviso ?? undefined,
+  };
+}
+
 export default function ImportarPdf({
   mesPorDefecto,
   categoriasIniciales,
@@ -181,6 +221,8 @@ export default function ImportarPdf({
   const [totalResumen, setTotalResumen] = useState<TotalResumen>(TOTAL_VACIO);
   /** Líneas que la IA devolvió con un importe ilegible: no se importan. */
   const [ilegibles, setIlegibles] = useState<Ilegible[]>([]);
+  /** Saldos leídos con código del PDF; null si no se pudieron leer. */
+  const [saldos, setSaldos] = useState<SaldosResumen | null>(null);
   const [mesResumen, setMesResumen] = useState(mesPorDefecto);
   // Arranca en "Tarjeta": es el medio de pago del resumen. El rubro va en la
   // categoría de cada fila. Se puede cambiar (p. ej. "Visa", "Mastercard").
@@ -279,6 +321,10 @@ export default function ImportarPdf({
       if (ajusteResp) {
         nuevas.push(aFilaAjuste(ajusteResp, nuevas.length, imputacion));
       }
+      const arrastreResp = (cuerpo?.arrastre ?? null) as LineaArrastre | null;
+      if (arrastreResp) {
+        nuevas.push(aFilaArrastre(arrastreResp, nuevas.length, imputacion));
+      }
       for (const d of descartadosResp) {
         nuevas.push(aFilaDescartada(d, nuevas.length, imputacion));
       }
@@ -288,6 +334,7 @@ export default function ImportarPdf({
       setMetodo(cuerpo?.metodo === "vision" ? "vision" : "texto");
       setTotalResumen((cuerpo?.totalResumen ?? TOTAL_VACIO) as TotalResumen);
       setIlegibles(Array.isArray(cuerpo?.ilegibles) ? (cuerpo.ilegibles as Ilegible[]) : []);
+      setSaldos((cuerpo?.saldos ?? null) as SaldosResumen | null);
       setEstado("revisando");
     } catch (err) {
       // No llegó ni a haber respuesta: red caída o, muy común, el navegador
@@ -347,12 +394,15 @@ export default function ImportarPdf({
   }
 
   /**
-   * "Marcar todas" no toca las descartadas: ahí hay saldos y pagos, que no
-   * deben entrar de a montón. Esas se tildan de a una. Desmarcar sí es todas.
+   * "Marcar todas" no toca las descartadas (ahí hay saldos y pagos, que no
+   * deben entrar de a montón) ni el arrastre de un pago parcial, que viene
+   * destildado para revisarlo. Esas se tildan de a una. Desmarcar sí es todas.
    */
   function marcarTodas(incluir: boolean) {
     setFilas((fs) =>
-      fs.map((f) => (incluir && f.motivoDescarte ? f : { ...f, incluir })),
+      fs.map((f) =>
+        incluir && (f.motivoDescarte || f.revisarAntes) ? f : { ...f, incluir },
+      ),
     );
   }
 
@@ -415,6 +465,7 @@ export default function ImportarPdf({
     setAvisoDuplicado(null);
     setTotalResumen(TOTAL_VACIO);
     setIlegibles([]);
+    setSaldos(null);
     setCuenta(CUENTA_IMPORTACION);
     setError(null);
     setEstado("vacio");
@@ -523,7 +574,9 @@ export default function ImportarPdf({
 
         <p className="mt-1.5 pl-[26px] text-[11px] opacity-50">
           {fila.esAjuste
-            ? "Neto de impuestos y percepciones del resumen"
+            ? fila.esArrastre
+              ? "Saldo anterior menos el pago aplicado a pesos"
+              : "Neto de impuestos y percepciones del resumen"
             : `Compra del ${formatearFechaNumerica(fila.fechaOriginal)}`}
           {fila.regla && fila.categoria === fila.categoriaInicial && (
             <span>{` · categoría por tu regla “${fila.regla}”`}</span>
@@ -822,6 +875,15 @@ export default function ImportarPdf({
             La fecha de compra queda abajo de cada fila, sólo como referencia;
             si cambiás una a mano, cambiar el mes ya no la pisa.
           </p>
+
+          {saldos === null && (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-500/50 bg-amber-500/5 p-3 text-xs font-medium text-amber-700 dark:text-amber-400"
+            >
+              {AVISO_SIN_SALDOS}
+            </p>
+          )}
 
           {ilegibles.length > 0 && (
             <div

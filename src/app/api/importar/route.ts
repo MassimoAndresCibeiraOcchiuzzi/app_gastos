@@ -14,6 +14,7 @@ import {
   traerReglas,
 } from "@/lib/consultas";
 import { esComercioFijo } from "@/lib/fijos";
+import { leerSaldos, lineaArrastre } from "@/lib/saldos";
 import { aplicarReglas } from "@/lib/reglas";
 import {
   LARGO_FIRMA_PDF,
@@ -311,6 +312,12 @@ export async function POST(request: NextRequest) {
       extraido?.texto ?? null,
     );
 
+    // Saldos y pago, leídos con código del texto de unpdf (nunca de la IA).
+    // En el camino de visión no hay texto: null, y la revisión avisa que no
+    // hay arrastre ni validación.
+    const saldos = leerSaldos(extraido?.texto ?? null);
+    const arrastre = saldos ? lineaArrastre(saldos) : null;
+
     // Aunque el filtro haya descartado todo, se muestra la revisión: las
     // descartadas llegan destildadas y el usuario puede rescatar las que no
     // son saldos ni pagos. (Sin ninguna línea, ya se cortó más arriba.)
@@ -325,6 +332,8 @@ export async function POST(request: NextRequest) {
         // Líneas con un importe que no tiene el formato del banco: no se
         // importan y la revisión las muestra, porque faltan en el total.
         ilegibles: resultado.ilegibles,
+        saldos,
+        arrastre,
         incluirImpuestos,
         // Vuelve con la confirmación: se registra recién si se importa.
         hash,
