@@ -1,5 +1,3 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import {
   traerCategoriasUsuario,
   traerComerciosFijos,
@@ -16,18 +14,14 @@ import ResumenMes from "@/components/resumen-mes";
 import SelectorMes from "@/components/selector-mes";
 import { totalPorTipo } from "@/lib/agregados";
 import { esMesValido, hoyISO, mesActual, rangoMes } from "@/lib/formato";
+import { exigirPersona } from "@/lib/persona-servidor";
 
 export default async function Home({
   searchParams,
 }: {
   searchParams: Promise<{ mes?: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) redirect("/login");
+  const { email, permisos } = await exigirPersona();
 
   const { mes: mesPedido } = await searchParams;
   const mesDeHoy = mesActual();
@@ -50,8 +44,8 @@ export default async function Home({
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-4 py-8">
-      <Encabezado email={user.email} />
-      <Navegacion mes={mes} />
+      <Encabezado email={email} permisos={permisos} />
+      <Navegacion mes={mes} permisos={permisos} />
       <SelectorMes mes={mes} mesDeHoy={mesDeHoy} />
 
       {/* Con error, las filas pueden estar incompletas: mejor sin totales
@@ -65,6 +59,7 @@ export default async function Home({
         cuentasConocidas={cuentasConocidas}
         reglas={reglas}
         fijos={fijos}
+        enCasa={permisos.en_casa}
       >
         <PanelAlta fechaPorDefecto={mes === mesDeHoy ? hoyISO() : desde} />
 

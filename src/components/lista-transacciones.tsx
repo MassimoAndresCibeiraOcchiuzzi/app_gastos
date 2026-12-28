@@ -20,8 +20,8 @@ export default function ListaTransacciones({
     <ul className="divide-y divide-black/10 overflow-hidden rounded-xl border border-black/10 dark:divide-white/10 dark:border-white/15">
       {transacciones.map((t) => {
         const esIngreso = t.tipo === "ingreso";
-        // "Fijo" va primero: la línea se trunca en el celular y así no se pierde.
-        const detalle = [t.es_fijo ? "Fijo" : null, t.categoria, t.cuenta]
+        // Las marcas van primero: la línea se trunca en el celular y así no se pierden.
+        const detalle = [t.es_casa ? "Casa" : null, t.es_fijo ? "Fijo" : null, t.categoria, t.cuenta]
           .filter(Boolean)
           .join(" · ");
 

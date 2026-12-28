@@ -28,6 +28,7 @@ function leerFormulario(formData: FormData): EntradaTransaccion {
     cuenta: texto("cuenta"),
     fecha: texto("fecha"),
     es_fijo: formData.get("es_fijo") === "on",
+    es_casa: formData.get("es_casa") === "on",
   };
 }
 
