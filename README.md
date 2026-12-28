@@ -172,6 +172,27 @@ fijas rompía el NOT NULL en cuanto alguna fila del import venía fija. Por eso
 `supabase/gastos_fijos.sql` es obligatorio: sin la columna, cargar e importar
 fallan.
 
+### Sobre las personas y la casa
+
+Cada cuenta tiene una fila en `personas` con sus permisos: `activo` (puede
+entrar), `en_casa` (ve Casa y marca gastos) y `puede_importar`. Sin fila activa
+no hay acceso: lo impone la base con una política restrictiva en cada tabla, no
+sólo la pantalla. Los cambia el administrador en `/personas`; `es_admin` no se
+puede dar desde la app.
+
+`transacciones.es_casa` marca un gasto compartido. Es, como `es_fijo`, una marca
+que no cambia balances, presupuestos ni la validación de un import. No se
+sugiere nunca: un tilde automático equivocado le mostraría un gasto personal al
+otro.
+
+**Las políticas de `transacciones` no se abren para compartir.** Las consultas
+de la app no filtran por usuario (confían en RLS), y con un SELECT compartido
+los gastos del otro entrarían en tu balance, tu meta, tus cuotas y tu CSV. Lo
+compartido sale sólo por la función `gastos_casa` (`supabase/casa.sql`), que
+devuelve las filas marcadas, sin la cuenta. Editar y borrar sigue siendo de quien
+cargó el gasto. Si alguien deja de vivir en la casa, sus gastos salen de Casa,
+también los de meses anteriores.
+
 ### Sobre las cuotas
 
 `detectarCuota` (`src/lib/cuotas.ts`) reconoce, sin importar mayúsculas: la
@@ -626,6 +647,11 @@ Y [`supabase/reglas_categoria.sql`](supabase/reglas_categoria.sql), para las
 reglas por comercio. Sin ella todo funciona igual, pero "Aplicar siempre a
 este comercio" avisa que no pudo guardar la regla.
 
+Y por último [`supabase/casa.sql`](supabase/casa.sql), para los permisos y los
+gastos de la casa. **Obligatorio**: sin él nadie puede entrar. Toma como
+administrador a la única cuenta que tiene movimientos, así que en una base nueva
+cargá uno antes (desde el SQL Editor).
+
 ### 3. Configurar las URLs de Auth
 
 Supabase Dashboard → **Authentication → URL Configuration**:
@@ -638,7 +664,8 @@ Supabase Dashboard → **Authentication → URL Configuration**:
 La app no crea cuentas. Las da de alta quien administra el proyecto, en Supabase:
 
 1. **Authentication → Users → Add user**: email y una contraseña inicial.
-2. En la configuración de Authentication, apagá **Allow new users to sign up**.
+2. En la app, pantalla **Personas**: darle permisos. Nace sin ninguno.
+3. En la configuración de Authentication, apagá **Allow new users to sign up**.
    Sin esto, cualquiera puede registrarse llamando directo a la API de Supabase,
    aunque la app no lo ofrezca.
 
@@ -671,6 +698,11 @@ Abrir http://localhost:3000 → redirige a `/login`.
 | `src/lib/supabase/server.ts` | Cliente para Server Components / Route Handlers |
 | `src/lib/supabase/middleware.ts` | Refresco de sesión + protección de rutas |
 | `src/proxy.ts` | Engancha lo anterior a cada request (ex `middleware.ts`) |
+| `src/app/casa/page.tsx` | Casa: total, cuánto puso cada uno y lista de gastos compartidos |
+| `src/app/personas/page.tsx` | Permisos de cada cuenta (sólo el administrador) |
+| `src/app/sin-acceso/page.tsx` | Lo que ve una cuenta sin permiso para entrar |
+| `src/lib/persona-servidor.ts` | La puerta de cada pantalla: sesión y permisos |
+| `src/lib/casa.ts` | Reparto de los gastos de la casa y sus porcentajes |
 | `src/app/login/` | Pantalla de login (contraseña, o magic link) |
 | `src/app/auth/callback/route.ts` | Canje del `?code=` del magic link (PKCE) |
 | `src/app/auth/confirm/route.ts` | Alternativa con `token_hash` (ver abajo) |

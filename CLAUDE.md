@@ -2,8 +2,8 @@
 
 # app_gastos
 
-PWA personal de control de gastos, un solo usuario. Next.js 16 (App
-Router) + TypeScript + Tailwind 4 + Supabase (Postgres, Auth, RLS).
+PWA personal de control de gastos, para dos personas que comparten los
+gastos de la casa. Next.js 16 (App Router) + TypeScript + Tailwind 4 + Supabase (Postgres, Auth, RLS).
 Deploy automático en Vercel desde main. Todo en español: UI, nombres
 de código, comentarios y commits.
 
@@ -27,6 +27,9 @@ Antes de dar algo por terminado: los cuatro primeros en verde.
 ## Base de datos
 - Cada cambio de esquema va en un archivo nuevo `supabase/*.sql`,
   idempotente, con RLS `usuario_id = auth.uid()` (también en WITH CHECK).
+- Lo compartido sale sólo por la función `gastos_casa` (`supabase/casa.sql`).
+  No abras el SELECT de `transacciones`: las consultas no filtran por usuario.
+- Toda tabla nueva lleva también la política restrictiva `acceso_activo`.
 - El usuario corre el SQL a mano antes de mergear. En el PR decí qué
   archivo correr y en qué orden, o que no hace falta SQL.
 - CHECKs de transacciones: monto distinto de 0; negativos solo en
