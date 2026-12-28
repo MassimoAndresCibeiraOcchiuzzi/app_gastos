@@ -95,8 +95,13 @@ export type CompraEnCuotas = {
 /**
  * Agrupa las cuotas de cada compra. Dos cuotas son de la misma compra si
  * tienen el mismo comercio (normalizado como las reglas: sin tildes, números
- * sueltos ni separadores), la misma cantidad de cuotas, el mismo monto
- * (redondeado al peso) y apuntan al mismo mes de primera cuota.
+ * sueltos ni separadores), la misma cantidad de cuotas, el mismo monto y
+ * apuntan al mismo mes de primera cuota.
+ *
+ * El monto puede variar en centavos de una cuota a otra: menos de un peso de
+ * diferencia es la misma compra, salvo que ese número de cuota ya esté. No se
+ * redondea al peso para comparar: $ 1.000,50 y $ 1.000,49 caían en grupos
+ * distintos y la compra se proyectaba dos veces.
  *
  * El mes de la primera cuota sale de la fecha: la cuota 3 registrada en
  * septiembre dice que la 1 fue en julio. Así dos compras iguales hechas en
@@ -113,8 +118,11 @@ export function comprasEnCuotas(transacciones: Transaccion[]): CompraEnCuotas[] 
     mesPrimera: string;
     ultima: number;
     porNumero: Map<number, number>;
+    /** Los montos exactos ya vistos: uno igual es siempre de este grupo. */
+    montos: Set<number>;
   };
   const grupos = new Map<string, Grupo>();
+  const porCompra = new Map<string, Grupo[]>();
 
   for (const t of transacciones) {
     if (t.tipo !== "egreso" || !(t.monto > 0)) continue;
@@ -123,9 +131,15 @@ export function comprasEnCuotas(transacciones: Transaccion[]): CompraEnCuotas[] 
 
     const mesPrimera = sumarMeses(t.fecha.slice(0, 7), -(cuota.actual - 1));
     const comercio = claveComercio(cuota.base) ?? cuota.base.toUpperCase();
-    const clave = `${comercio}|${cuota.total}|${Math.round(t.monto)}|${mesPrimera}`;
+    const base = `${comercio}|${cuota.total}|${mesPrimera}`;
+    const candidatos = porCompra.get(base) ?? [];
+    const distancia = (x: Grupo) => Math.abs(x.monto - t.monto);
 
-    let g = grupos.get(clave);
+    let g =
+      candidatos.find((x) => x.montos.has(t.monto)) ??
+      candidatos
+        .filter((x) => distancia(x) < 1 && !x.porNumero.has(cuota.actual))
+        .sort((a, b) => distancia(a) - distancia(b))[0];
     if (!g) {
       g = {
         nombre: cuota.base,
@@ -134,9 +148,12 @@ export function comprasEnCuotas(transacciones: Transaccion[]): CompraEnCuotas[] 
         mesPrimera,
         ultima: 0,
         porNumero: new Map(),
+        montos: new Set(),
       };
-      grupos.set(clave, g);
+      grupos.set(`${base}|${t.monto.toFixed(2)}`, g);
+      porCompra.set(base, [...candidatos, g]);
     }
+    g.montos.add(t.monto);
     if (cuota.actual >= g.ultima) {
       g.ultima = cuota.actual;
       g.nombre = cuota.base;

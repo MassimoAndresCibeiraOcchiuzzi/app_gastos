@@ -184,7 +184,7 @@ distingue de una fecha. La cuota tiene que ir de 1 al total, y el total de 2 a
 60. Lo que no matchea queda fuera del cálculo, sin error.
 
 Dos cuotas son de la misma compra si coinciden el comercio (normalizado como
-las reglas por comercio), la cantidad de cuotas, el monto (al peso) y el mes
+las reglas por comercio), la cantidad de cuotas, el monto (con menos de un peso de diferencia) y el mes
 de la primera cuota, que sale de la fecha: la cuota 3 registrada en septiembre
 es de una compra con la cuota 1 en julio. Dos cuotas con el mismo número en el
 mismo mes son dos compras iguales (se muestran "×2").
