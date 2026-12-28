@@ -57,6 +57,21 @@ export function cambiosFijos(pedidos: readonly PedidoFijo[]): {
   return { marcar, olvidar };
 }
 
+/**
+ * De los patrones guardados, los que hay que borrar para que los comercios
+ * destildados dejen de venir tildados. No alcanza con borrar el patrón exacto:
+ * a "Netflix.com" (NETFLIX COM) lo tilda el patrón NETFLIX, y ése es el que
+ * hay que olvidar. Lo que se marcó en el mismo pedido no se borra.
+ */
+export function patronesParaOlvidar(
+  guardados: readonly string[],
+  { marcar, olvidar }: { marcar: readonly string[]; olvidar: readonly string[] },
+): string[] {
+  return guardados.filter(
+    (g) => !marcar.includes(g) && olvidar.some((o) => esComercioFijo(o, [g])),
+  );
+}
+
 export type GastoFijo = {
   id: string;
   fecha: string;

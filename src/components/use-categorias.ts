@@ -6,6 +6,7 @@ import {
   eliminarCategoria,
   type ResultadoEliminar,
 } from "@/app/actions/categorias";
+import { llamarAccion } from "@/lib/accion";
 import { CATEGORIAS_CONSUMO } from "@/lib/categorias";
 import type { CategoriaUsuario } from "@/lib/types";
 
@@ -28,7 +29,7 @@ export function useCategorias(iniciales: CategoriaUsuario[]) {
   }, [custom]);
 
   async function crear(nombre: string): Promise<{ ok: boolean; error?: string }> {
-    const resultado = await crearCategoria(nombre);
+    const resultado = await llamarAccion(() => crearCategoria(nombre));
     if (resultado.ok) {
       setCustom((cs) =>
         cs.some((c) => c.id === resultado.categoria.id)
@@ -41,7 +42,7 @@ export function useCategorias(iniciales: CategoriaUsuario[]) {
   }
 
   async function eliminar(id: string): Promise<ResultadoEliminar> {
-    const resultado = await eliminarCategoria(id);
+    const resultado = await llamarAccion(() => eliminarCategoria(id));
     if (resultado.ok) setCustom((cs) => cs.filter((c) => c.id !== id));
     return resultado;
   }

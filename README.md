@@ -160,7 +160,8 @@ al revés, y así cada cosa se olvida por su lado. Usan la misma normalización 
 coincidencia que las reglas (`claveComercio`, palabras completas).
 
 Se aprende sólo de lo que el usuario **cambia**: si la casilla queda distinta
-de lo sugerido, tildar recuerda el comercio y destildar lo olvida. Al editar
+de lo sugerido, tildar recuerda el comercio y destildar lo olvida (borra todo
+patrón guardado que lo tildaba: destildar "Netflix.com" olvida `NETFLIX`). Al editar
 una transacción, la casilla muestra lo que la transacción ya tiene (no se
 pre-tilda, para no cambiar el dato sin que lo pidas).
 
@@ -183,7 +184,7 @@ distingue de una fecha. La cuota tiene que ir de 1 al total, y el total de 2 a
 60. Lo que no matchea queda fuera del cálculo, sin error.
 
 Dos cuotas son de la misma compra si coinciden el comercio (normalizado como
-las reglas por comercio), la cantidad de cuotas, el monto (al peso) y el mes
+las reglas por comercio), la cantidad de cuotas, el monto (con menos de un peso de diferencia) y el mes
 de la primera cuota, que sale de la fecha: la cuota 3 registrada en septiembre
 es de una compra con la cuota 1 en julio. Dos cuotas con el mismo número en el
 mismo mes son dos compras iguales (se muestran "×2").
@@ -692,6 +693,7 @@ Abrir http://localhost:3000 → redirige a `/login`.
 | `src/lib/consultas.ts` | Lectura de transacciones, paginada con orden total (desempate por `id`) |
 | `src/lib/agregados.ts` | Totales por tipo, por categoría y por mes |
 | `src/lib/categorias.ts` | Categorías del sistema, su color y el largo máximo |
+| `src/lib/accion.ts` | Llamar a una server action sin que un corte de conexión rompa la pantalla |
 | `src/lib/formato.ts` | Pesos, fechas y navegación de meses |
 | `tests/` | Tests de esa lógica (`npm test`) |
 | `src/app/error.tsx` | Pantalla de error de cualquier sección (con "Reintentar") |

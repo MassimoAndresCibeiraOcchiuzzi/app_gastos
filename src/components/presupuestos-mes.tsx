@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { guardarPresupuestos } from "@/app/actions/presupuestos";
+import { llamarAccion } from "@/lib/accion";
 import { colorDeCategoria } from "@/lib/categorias";
 import { formatearARS } from "@/lib/formato";
 import type { FilaPresupuesto, Presupuesto } from "@/lib/presupuestos";
@@ -220,14 +221,16 @@ function EditorPresupuestos({
     setError(null);
     setErrores({});
     iniciar(async () => {
-      const resultado = await guardarPresupuestos(
-        categorias.map((categoria) => ({ categoria, monto: montos[categoria] ?? "" })),
+      const resultado = await llamarAccion(() =>
+        guardarPresupuestos(
+          categorias.map((categoria) => ({ categoria, monto: montos[categoria] ?? "" })),
+        ),
       );
       if (resultado.ok) {
         onListo();
         return;
       }
-      setErrores(resultado.errores ?? {});
+      setErrores("errores" in resultado ? (resultado.errores ?? {}) : {});
       setError(resultado.error ?? null);
     });
   }

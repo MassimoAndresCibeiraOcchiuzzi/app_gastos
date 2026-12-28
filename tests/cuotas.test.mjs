@@ -108,6 +108,33 @@ test("comprasEnCuotas: dos cuotas iguales el mismo mes son dos compras (copias)"
   assert.equal(c.copias, 2);
 });
 
+test("comprasEnCuotas: centavos de diferencia entre cuotas son la misma compra", () => {
+  const compras = comprasEnCuotas([
+    t("2026-08-01", "TV - Cuota 02/06", 1000.49),
+    t("2026-07-01", "TV - Cuota 01/06", 1000.5),
+  ]);
+  assert.equal(compras.length, 1);
+  assert.equal(compras[0].montoCuota, 1000.49);
+  assert.equal(proyectarCuotas(compras, "2026-08").totalPendiente, 4001.96);
+});
+
+test("comprasEnCuotas: centavos de diferencia con dos compras iguales", () => {
+  const compras = comprasEnCuotas([
+    t("2026-08-01", "TV - Cuota 02/06", 1000.49),
+    t("2026-08-01", "TV - Cuota 02/06", 1000.49),
+    t("2026-07-01", "TV - Cuota 01/06", 1000.5),
+    t("2026-07-01", "TV - Cuota 01/06", 1000.5),
+  ]);
+  assert.deepEqual(compras.map((c) => c.copias), [2]);
+  // Mismo número de cuota y otro monto: son dos compras distintas.
+  const distintas = comprasEnCuotas([
+    t("2026-08-01", "TV - Cuota 01/06", 1000.1),
+    t("2026-08-01", "TV - Cuota 01/06", 1000.9),
+  ]);
+  assert.equal(distintas.length, 2);
+  assert.equal(new Set(distintas.map((c) => c.clave)).size, 2);
+});
+
 test("comprasEnCuotas: ignora ingresos, montos no positivos y lo que no es cuota", () => {
   const compras = comprasEnCuotas([
     t("2026-09-01", "DEVOLUCION TIENDA - Cuota 01/03", 1000, { tipo: "ingreso" }),

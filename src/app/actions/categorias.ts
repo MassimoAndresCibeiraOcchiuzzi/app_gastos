@@ -78,23 +78,32 @@ export async function eliminarCategoria(
 
   // Traemos el nombre para poder contar sus transacciones (guardan el texto,
   // no el id de la categoría). RLS ya limita a las filas propias.
-  const { data: categoria } = await supabase
+  const { data: categoria, error: errorCategoria } = await supabase
     .from("categorias")
     .select("nombre")
     .eq("id", id)
-    .single();
+    .maybeSingle();
 
+  if (errorCategoria) return { ok: false, error: errorCategoria.message };
   if (!categoria) return { ok: false, error: "Esa categoría ya no existe." };
 
-  const { count } = await supabase
+  const { count, error: errorConteo } = await supabase
     .from("transacciones")
     .select("id", { count: "exact", head: true })
     .eq("categoria", categoria.nombre);
 
-  if ((count ?? 0) > 0) {
+  // Sin el conteo no se sabe si está en uso: no se borra.
+  if (errorConteo || count === null) {
     return {
       ok: false,
-      enUso: count ?? 0,
+      error: "No pudimos comprobar si tiene transacciones, así que no la borramos. Probá de nuevo.",
+    };
+  }
+
+  if (count > 0) {
+    return {
+      ok: false,
+      enUso: count,
       error: `Tiene ${count} ${count === 1 ? "transacción" : "transacciones"}. Cambiales la categoría antes de borrarla.`,
     };
   }

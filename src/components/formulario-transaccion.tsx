@@ -10,6 +10,7 @@ import {
   crearTransaccion,
   editarTransaccion,
 } from "@/app/actions/transacciones";
+import { ERROR_CONEXION_ALTA, llamarAccion } from "@/lib/accion";
 import { ESTADO_INICIAL, type EstadoFormulario } from "@/lib/formulario";
 import { admiteFijo, esComercioFijo } from "@/lib/fijos";
 import { claveComercio } from "@/lib/reglas";
@@ -136,7 +137,9 @@ export default function FormularioTransaccion({
 
     iniciarEnvio(async () => {
       if (editando) {
-        const resultado = await editarTransaccion(transaccion.id, datos);
+        const resultado = await llamarAccion(() =>
+          editarTransaccion(transaccion.id, datos),
+        );
         setEstado(resultado);
         // Con aviso (se guardó, pero la regla no) el modal queda abierto
         // para que se lea.
@@ -144,7 +147,10 @@ export default function FormularioTransaccion({
         return;
       }
 
-      const resultado = await crearTransaccion(datos);
+      const resultado = await llamarAccion(
+        () => crearTransaccion(datos),
+        ERROR_CONEXION_ALTA,
+      );
       setEstado(resultado);
       if (resultado.ok) {
         setValores(valoresVacios(fechaPorDefecto));

@@ -12,7 +12,8 @@ const RE_MES = /^\d{4}-\d{2}$/;
  * pasa por acá para cerrar en dos decimales exactos.
  */
 export function redondearCentavos(n: number): number {
-  return Math.round(n * 100) / 100;
+  // `+ 0` convierte -0 en 0: si no, se mostraba "-$ 0,00".
+  return Math.round(n * 100) / 100 + 0;
 }
 
 const FORMATO_ARS = new Intl.NumberFormat("es-AR", {
@@ -66,14 +67,12 @@ export function parsearMonto(entrada: string): number | null {
     normalizado = limpio.replace(",", ".");
   } else if (tienePunto) {
     // Sólo puntos. En es-AR "12.500" son doce mil quinientos, no doce y medio:
-    // si hay más de un punto, o el último grupo tiene exactamente 3 dígitos,
-    // lo tomamos como separador de miles.
-    const grupos = limpio.split(".");
-    const ultimo = grupos[grupos.length - 1];
-    normalizado =
-      grupos.length > 2 || (grupos.length === 2 && /^\d{3}$/.test(ultimo))
-        ? grupos.join("")
-        : limpio;
+    // si los grupos son de miles bien formados, el punto es separador. Si no,
+    // un solo punto es decimal, y con varios ("1.234.50") no se adivina: más
+    // abajo no pasa la validación. Juntarlos daba 123450, cien veces más.
+    normalizado = /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(limpio)
+      ? limpio.replace(/\./g, "")
+      : limpio;
   } else {
     normalizado = limpio;
   }

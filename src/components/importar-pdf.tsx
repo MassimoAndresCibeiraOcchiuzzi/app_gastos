@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { importarTransacciones } from "@/app/actions/transacciones";
+import { ERROR_CONEXION_ALTA, llamarAccion } from "@/lib/accion";
 import { CATEGORIA_AJUSTES, CUENTA_IMPORTACION } from "@/lib/categorias";
 import SelectorCategoria from "@/components/selector-categoria";
 import { useCategorias } from "@/components/use-categorias";
@@ -241,6 +242,13 @@ export default function ImportarPdf({
   const [importadas, setImportadas] = useState(0);
   const [reglasGuardadas, setReglasGuardadas] = useState(0);
   const [, iniciar] = useTransition();
+  /**
+   * Ya estaba importado y elegiste seguir igual. En ese caso el hash registrado
+   * no dice si el intento cortado se guardó, y no sirve para frenar el reintento.
+   */
+  const [duplicadoAceptado, setDuplicadoAceptado] = useState(false);
+  /** El último intento de importar se cortó sin respuesta del servidor. */
+  const [intentoCortado, setIntentoCortado] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
 
   const incluidas = filas.filter((f) => f.incluir);
@@ -290,12 +298,6 @@ export default function ImportarPdf({
         method: "POST",
         body: datos,
       });
-
-      // Si venció la sesión, el proxy redirige al login.
-      if (respuesta.redirected) {
-        window.location.assign(respuesta.url);
-        return;
-      }
 
       const cuerpo = await respuesta.json().catch(() => null);
 
@@ -358,6 +360,8 @@ export default function ImportarPdf({
       setTotalResumen((cuerpo?.totalResumen ?? TOTAL_VACIO) as TotalResumen);
       setIlegibles(Array.isArray(cuerpo?.ilegibles) ? (cuerpo.ilegibles as Ilegible[]) : []);
       setSaldos((cuerpo?.saldos ?? null) as SaldosResumen | null);
+      setDuplicadoAceptado(confirmarDuplicado);
+      setIntentoCortado(false);
       setEstado("revisando");
     } catch (err) {
       // No llegó ni a haber respuesta: red caída o, muy común, el navegador
@@ -458,13 +462,21 @@ export default function ImportarPdf({
       .map((f) => ({ descripcion: f.descripcion, fijo: f.fijo }));
 
     iniciar(async () => {
-      const resultado = await importarTransacciones(
-        entradas,
-        hash ?? undefined,
-        reglas,
-        fijos,
+      const resultado = await llamarAccion(
+        () =>
+          importarTransacciones(
+            entradas,
+            hash ?? undefined,
+            reglas,
+            fijos,
+            intentoCortado && !duplicadoAceptado,
+          ),
+        duplicadoAceptado
+          ? ERROR_CONEXION_ALTA
+          : "Se cortó la conexión y no sabemos si se importó. Tu revisión sigue acá: tocá de nuevo Confirmar y, antes de importar, comprobamos si ya estaba guardado.",
       );
       if (!resultado.ok) {
+        if ("cortada" in resultado) setIntentoCortado(true);
         setError(resultado.error);
         setEstado("revisando");
         return;
@@ -790,7 +802,9 @@ export default function ImportarPdf({
         </div>
       )}
 
-      {error && (
+      {/* En la revisión el error va al lado del botón (abajo): acá arriba, con
+          una lista larga, no se ve. */}
+      {error && estado !== "revisando" && (
         <p
           role="alert"
           className="rounded-xl border border-rose-500/30 p-4 text-sm text-rose-600 dark:text-rose-400"
@@ -814,8 +828,9 @@ export default function ImportarPdf({
             <div>
               <h2 className="text-sm font-medium">
                 {principales.length}{" "}
-                {principales.length === 1 ? "movimiento" : "movimientos"}{" "}
-                encontrados
+                {principales.length === 1
+                  ? "movimiento encontrado"
+                  : "movimientos encontrados"}
               </h2>
               <p className="mt-0.5 text-xs opacity-60">
                 Revisá y corregí lo que haga falta. Se importan {incluidas.length}
@@ -996,6 +1011,11 @@ export default function ImportarPdf({
           )}
 
           <div className="sticky bottom-4 flex flex-wrap items-center gap-3 rounded-xl border border-black/10 bg-background p-3 dark:border-white/15">
+            {error && (
+              <p role="alert" className="w-full text-sm text-rose-600 dark:text-rose-400">
+                {error}
+              </p>
+            )}
             <button
               type="button"
               onClick={confirmar}
@@ -1048,7 +1068,7 @@ function neto(filas: Fila[]): number {
  * Es el número que tiene que coincidir con el saldo del resumen.
  */
 function totalADebitar(filas: Fila[]): number {
-  return -neto(filas);
+  return redondearCentavos(-neto(filas));
 }
 
 /** Una fila de la tabla de la validación: etiqueta a la izquierda, monto a la derecha. */

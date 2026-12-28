@@ -52,6 +52,18 @@ test("parsearMonto redondea a 2 decimales", () => {
   assert.equal(parsearMonto("0,015"), 0.02);
 });
 
+test("parsearMonto: con puntos que no son de miles no multiplica el monto", () => {
+  assert.equal(parsearMonto("1.234.50"), null); // antes: 123450
+  assert.equal(parsearMonto("0.500"), 0.5); // antes: 500
+  assert.equal(parsearMonto("1234.567"), 1234.57); // antes: 1234567
+  assert.equal(parsearMonto("-12.500"), -12500);
+});
+
+test("redondearCentavos nunca devuelve -0", () => {
+  assert.ok(Object.is(redondearCentavos(-0), 0));
+  assert.ok(Object.is(redondearCentavos(-0.001), 0));
+});
+
 test("parsearMonto rechaza lo que no es número", () => {
   for (const basura of ["", "  ", "abc", "12a", "1.2.3,4,5"]) {
     assert.equal(parsearMonto(basura), null, `debería rechazar "${basura}"`);

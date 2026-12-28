@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from "react";
 import { eliminarMeta, guardarMeta } from "@/app/actions/metas";
+import { llamarAccion } from "@/lib/accion";
 import {
   formatearARS,
   formatearARSConSigno,
@@ -213,7 +214,9 @@ function TextoProyeccion({ meta, p }: { meta: MetaAhorro; p: ProgresoMeta }) {
       <>
         {vencida}
         <p className={`text-sm ${AVISO}`}>
-          En los últimos meses los egresos superaron a los ingresos
+          {p.ritmo && p.ritmo.promedio >= 0
+            ? "En los últimos meses casi no quedó diferencia entre ingresos y egresos"
+            : "En los últimos meses los egresos superaron a los ingresos"}
           {p.ritmo && ` (${formatearARSConSigno(p.ritmo.promedio)} por mes)`}: a
           ese ritmo no se llega a la meta.
         </p>
@@ -330,9 +333,9 @@ function FormularioMeta({
     setError(null);
     setErrores({});
     iniciar(async () => {
-      const r = await guardarMeta(valores);
+      const r = await llamarAccion(() => guardarMeta(valores));
       if (r.ok) return onListo();
-      setErrores(r.errores ?? {});
+      setErrores("errores" in r ? (r.errores ?? {}) : {});
       setError(r.error ?? null);
     });
   }
@@ -340,7 +343,7 @@ function FormularioMeta({
   function borrar() {
     setError(null);
     iniciar(async () => {
-      const r = await eliminarMeta();
+      const r = await llamarAccion(() => eliminarMeta());
       if (r.ok) return onListo();
       setError(r.error ?? "No se pudo borrar.");
       setConfirmarBorrado(false);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cambiosFijos, esComercioFijo, gastosFijosMes } from "../src/lib/fijos.ts";
+import { cambiosFijos, esComercioFijo, gastosFijosMes, patronesParaOlvidar } from "../src/lib/fijos.ts";
 
 test("esComercioFijo: misma normalización que las reglas", () => {
   const patrones = ["NETFLIX", "ALQUILER DEPTO", "COTO SUC"];
@@ -27,6 +27,19 @@ test("cambiosFijos: calcula el patrón y gana lo último por comercio", () => {
     ]),
     { marcar: ["GIMNASIO X"], olvidar: ["SPOTIFY", "NETFLIX"] },
   );
+});
+
+test("patronesParaOlvidar: olvida el patrón que tildaba, aunque no sea idéntico", () => {
+  const guardados = ["NETFLIX", "SPOTIFY", "COTO SUC"];
+  const olvidar = (descripciones, marcados = []) =>
+    patronesParaOlvidar(guardados, cambiosFijos([
+      ...marcados.map((descripcion) => ({ descripcion, fijo: true })),
+      ...descripciones.map((descripcion) => ({ descripcion, fijo: false })),
+    ]));
+  assert.deepEqual(olvidar(["Netflix.com"]), ["NETFLIX"]);
+  assert.deepEqual(olvidar(["MERPAGO*NETFLIX", "Coto Suc. 45"]), ["NETFLIX", "COTO SUC"]);
+  assert.deepEqual(olvidar(["COTO"]), []); // "COTO SUC" no tildaba a "COTO"
+  assert.deepEqual(olvidar(["Netflix.com"], ["Netflix"]), []); // recién marcado
 });
 
 const t = (fecha, descripcion, monto, extra = {}) => ({
