@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { createClient } from "@/lib/supabase/server";
-import { cambiosFijos, type PedidoFijo } from "@/lib/fijos";
+import { cambiosFijos, patronesParaOlvidar, type PedidoFijo } from "@/lib/fijos";
 
 type Cliente = Awaited<ReturnType<typeof createClient>>;
 
@@ -37,10 +37,24 @@ export async function aplicarCambiosFijos(
   }
 
   if (olvidar.length > 0) {
+    const { data, error: errorLectura } = await supabase
+      .from("comercios_fijos")
+      .select("patron_comercio");
+    if (errorLectura) {
+      console.error("[fijos] no se pudieron leer:", errorLectura.message);
+      return errorLectura.message;
+    }
+
+    const borrar = patronesParaOlvidar(
+      (data ?? []).map((f: { patron_comercio: string }) => f.patron_comercio),
+      { marcar, olvidar },
+    );
+    if (borrar.length === 0) return null;
+
     const { error } = await supabase
       .from("comercios_fijos")
       .delete()
-      .in("patron_comercio", olvidar);
+      .in("patron_comercio", borrar);
     if (error) {
       console.error("[fijos] no se pudieron olvidar:", error.message);
       return error.message;

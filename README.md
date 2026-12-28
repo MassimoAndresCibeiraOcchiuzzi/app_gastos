@@ -160,7 +160,8 @@ al revés, y así cada cosa se olvida por su lado. Usan la misma normalización 
 coincidencia que las reglas (`claveComercio`, palabras completas).
 
 Se aprende sólo de lo que el usuario **cambia**: si la casilla queda distinta
-de lo sugerido, tildar recuerda el comercio y destildar lo olvida. Al editar
+de lo sugerido, tildar recuerda el comercio y destildar lo olvida (borra todo
+patrón guardado que lo tildaba: destildar "Netflix.com" olvida `NETFLIX`). Al editar
 una transacción, la casilla muestra lo que la transacción ya tiene (no se
 pre-tilda, para no cambiar el dato sin que lo pidas).
 
