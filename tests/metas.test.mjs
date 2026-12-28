@@ -166,3 +166,11 @@ test("validarMeta", () => {
   const fechas = validarMeta({ nombre: "x", monto: "1", fecha_inicio: "1990-01-01", fecha_objetivo: "2026-02-30" });
   assert.deepEqual(Object.keys(fechas.errores).sort(), ["fecha_inicio", "fecha_objetivo"]);
 });
+
+test("proyección: con un ritmo casi nulo no da una fecha, y menos 'adelantado'", () => {
+  const tx = [...mes("2026-06", 100, 0), ...mes("2026-07", 100, 0), ...mes("2026-08", 100, 0)];
+  // 20 millones a $100 por mes: el año pasaba de 9999 y "18693" < "2027".
+  const p = progresoMeta(meta({ monto_objetivo: 20_000_000 }), tx, "2026-09-10");
+  assert.equal(p.ritmo.promedio, 100);
+  assert.equal(p.proyeccion.tipo, "sin-ritmo");
+});

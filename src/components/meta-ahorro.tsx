@@ -213,7 +213,9 @@ function TextoProyeccion({ meta, p }: { meta: MetaAhorro; p: ProgresoMeta }) {
       <>
         {vencida}
         <p className={`text-sm ${AVISO}`}>
-          En los últimos meses los egresos superaron a los ingresos
+          {p.ritmo && p.ritmo.promedio >= 0
+            ? "En los últimos meses casi no quedó diferencia entre ingresos y egresos"
+            : "En los últimos meses los egresos superaron a los ingresos"}
           {p.ritmo && ` (${formatearARSConSigno(p.ritmo.promedio)} por mes)`}: a
           ese ritmo no se llega a la meta.
         </p>

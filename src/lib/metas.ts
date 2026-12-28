@@ -33,6 +33,12 @@ export const MESES_RITMO = 6;
 /** Con menos meses con datos que esto, no se proyecta: sería adivinar. */
 export const MINIMO_MESES_RITMO = 3;
 
+/**
+ * Más lejos que esto (100 años) no se da una fecha: con un ritmo casi nulo el
+ * año pasaba de 9999, y ahí comparar meses como texto lo daba por adelantado.
+ */
+const MAX_MESES_PROYECCION = 1200;
+
 export type BalanceMes = { mes: string; balance: number };
 
 export type Proyeccion =
@@ -40,7 +46,7 @@ export type Proyeccion =
   | { tipo: "alcanzada" }
   /** Menos de 3 meses completos con movimientos: no hay ritmo confiable. */
   | { tipo: "sin-datos"; mesesConDatos: number }
-  /** El ritmo reciente es 0 o negativo: a este paso no se llega nunca. */
+  /** El ritmo reciente es negativo, 0 o casi 0: a este paso no se llega. */
   | { tipo: "sin-ritmo" }
   /**
    * A este ritmo se llega en `mes` (dentro de `meses` meses).
@@ -165,7 +171,8 @@ export function progresoMeta(
   let proyeccion: Proyeccion;
   if (falta <= 0) proyeccion = { tipo: "alcanzada" };
   else if (!ritmo) proyeccion = { tipo: "sin-datos", mesesConDatos: completos.length };
-  else if (ritmo.promedio <= 0) proyeccion = { tipo: "sin-ritmo" };
+  else if (ritmo.promedio <= 0 || falta / ritmo.promedio > MAX_MESES_PROYECCION)
+    proyeccion = { tipo: "sin-ritmo" };
   else {
     const meses = Math.ceil(falta / ritmo.promedio);
     const mes = sumarMeses(mesHoy, meses);
