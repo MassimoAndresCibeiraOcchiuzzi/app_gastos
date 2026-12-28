@@ -12,6 +12,7 @@ import {
 } from "@/app/actions/transacciones";
 import { ERROR_CONEXION_ALTA, llamarAccion } from "@/lib/accion";
 import { ESTADO_INICIAL, type EstadoFormulario } from "@/lib/formulario";
+import { admiteCasa } from "@/lib/casa";
 import { admiteFijo, esComercioFijo } from "@/lib/fijos";
 import { claveComercio } from "@/lib/reglas";
 import type { Transaccion } from "@/lib/types";
@@ -78,6 +79,7 @@ export default function FormularioTransaccion({
     crear: onCrearCategoria,
     cuentasConocidas,
     fijos,
+    enCasa,
   } = useMovimientos();
   const editando = transaccion !== undefined;
   // Los ids tienen que ser únicos en la página: el formulario de alta y el de
@@ -98,6 +100,9 @@ export default function FormularioTransaccion({
   // La casilla "Gasto fijo" sigue a la sugerencia mientras no la toques
   // (null); una vez que la tocás, manda lo que elegiste.
   const [fijoManual, setFijoManual] = useState<boolean | null>(null);
+  // Sin sugerencias, a diferencia de "Gasto fijo": un tilde automático
+  // equivocado le mostraría un gasto personal a la otra persona.
+  const [casa, setCasa] = useState(transaccion?.es_casa === true);
   const montoRef = useRef<HTMLInputElement>(null);
 
   // Sugerencia: en el alta, si el comercio que estás escribiendo lo marcaste
@@ -155,6 +160,7 @@ export default function FormularioTransaccion({
       if (resultado.ok) {
         setValores(valoresVacios(fechaPorDefecto));
         setFijoManual(null);
+        setCasa(false);
         montoRef.current?.focus();
       }
     });
@@ -316,6 +322,29 @@ export default function FormularioTransaccion({
           </span>
         </label>
       )}
+      {admiteCasa(valores.tipo, valores.categoria) &&
+        (enCasa ? (
+          <label className="-mt-1 flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              name="es_casa"
+              checked={casa}
+              onChange={(e) => setCasa(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-current"
+            />
+            <span className="text-sm">
+              Gasto de la casa
+              {casa && (
+                <span className="block text-xs opacity-60">
+                  Lo ven todos los que viven en la casa.
+                </span>
+              )}
+            </span>
+          </label>
+        ) : (
+          // Sin el permiso no se ve la casilla, y editar no cambia la marca.
+          casa && <input type="hidden" name="es_casa" value="on" />
+        ))}
       <input type="hidden" name="fijo_cambio" value={cambioFijo} />
       {editando && (
         <input

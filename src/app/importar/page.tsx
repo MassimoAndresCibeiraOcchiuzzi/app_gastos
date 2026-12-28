@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { traerCategoriasUsuario } from "@/lib/consultas";
 import Encabezado from "@/components/encabezado";
 import ImportarPdf from "@/components/importar-pdf";
 import Navegacion from "@/components/navegacion";
 import { esMesValido, mesActual } from "@/lib/formato";
+import { exigirPersona } from "@/lib/persona-servidor";
 
 export const metadata = { title: "Importar resumen" };
 
@@ -13,12 +13,8 @@ export default async function Importar({
 }: {
   searchParams: Promise<{ mes?: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) redirect("/login");
+  const { email, permisos } = await exigirPersona();
+  if (!permisos.puede_importar) redirect("/");
 
   const { mes: mesPedido } = await searchParams;
   // El `mes` de la URL sólo mantiene la navegación coherente entre pestañas.
@@ -29,8 +25,8 @@ export default async function Importar({
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 py-8">
-      <Encabezado email={user.email} />
-      <Navegacion mes={mes} />
+      <Encabezado email={email} permisos={permisos} />
+      <Navegacion mes={mes} permisos={permisos} />
 
       <div>
         <h1 className="text-lg font-semibold">Importar resumen</h1>
@@ -44,6 +40,7 @@ export default async function Importar({
       <ImportarPdf
         mesPorDefecto={mesActual()}
         categoriasIniciales={categoriasUsuario}
+        enCasa={permisos.en_casa}
       />
     </main>
   );

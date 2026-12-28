@@ -1,3 +1,4 @@
+import { admiteCasa } from "./casa";
 import { CATEGORIA_AJUSTES, MAX_CATEGORIA } from "./categorias";
 import { admiteFijo } from "./fijos";
 import { MONTO_MAXIMO, esFechaISO, parsearMonto } from "./formato";
@@ -25,6 +26,8 @@ export type EntradaTransaccion = {
   fecha: string;
   /** Casilla "Gasto fijo". Opcional: lo que no la trae, no es fijo. */
   es_fijo?: boolean;
+  /** Casilla "Gasto de la casa". Opcional: lo que no la trae, no es de la casa. */
+  es_casa?: boolean;
 };
 
 /**
@@ -47,6 +50,8 @@ export type TransaccionValida = {
   cuenta: string | null;
   /** Sólo puede ser true en un egreso que no sea el ajuste (`admiteFijo`). */
   es_fijo: boolean;
+  /** Igual que `es_fijo`: sólo en un egreso que no sea el ajuste (`admiteCasa`). */
+  es_casa: boolean;
 };
 
 export type ResultadoValidacion =
@@ -124,6 +129,7 @@ export function validarTransaccion(
       // Un ingreso tildado como fijo se guarda como no fijo, sin error: la
       // casilla ni se muestra para ingresos.
       es_fijo: entrada.es_fijo === true && admiteFijo(tipo, categoria),
+      es_casa: entrada.es_casa === true && admiteCasa(tipo, categoria),
     },
   };
 }
@@ -134,11 +140,17 @@ export function aFilaTransaccion(
   usuarioId: string,
   origen: Origen,
 ) {
-  // Todas las filas con las mismas claves, y `es_fijo` siempre explícito.
+  // Todas las filas con las mismas claves, y las marcas siempre explícitas.
   // En un insert de varias filas (la importación), supabase-js arma la lista
   // de columnas con la unión de las claves de todas las filas, y a la fila
   // que no trae una le pone NULL en vez del default de la columna: omitir
   // `es_fijo` en las no fijas rompía el NOT NULL en cuanto alguna fila del
   // mismo import venía fija.
-  return { ...valor, es_fijo: valor.es_fijo === true, origen, usuario_id: usuarioId };
+  return {
+    ...valor,
+    es_fijo: valor.es_fijo === true,
+    es_casa: valor.es_casa === true,
+    origen,
+    usuario_id: usuarioId,
+  };
 }

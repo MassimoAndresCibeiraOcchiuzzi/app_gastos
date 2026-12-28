@@ -1,7 +1,9 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
+import type { GastoCasa, PersonaCasa } from "@/lib/casa";
 import type { MetaAhorro } from "@/lib/metas";
+import type { Persona } from "@/lib/personas";
 import type { Presupuesto } from "@/lib/presupuestos";
 import type { ReglaCategoria } from "@/lib/reglas";
 import type { CategoriaUsuario, Transaccion } from "@/lib/types";
@@ -175,4 +177,46 @@ export async function traerComerciosFijos(): Promise<string[]> {
     return [];
   }
   return (data ?? []).map((f: { patron_comercio: string }) => f.patron_comercio);
+}
+
+/**
+ * Los gastos de la casa de un rango y quiénes viven en ella. Va por funciones
+ * de la base (supabase/casa.sql) y no por la tabla: son lo único que deja ver
+ * filas de otra persona, y sólo las marcadas.
+ */
+export async function traerCasa({ desde, hasta }: { desde: string; hasta: string }): Promise<{
+  gastos: GastoCasa[];
+  personas: PersonaCasa[];
+  error: string | null;
+}> {
+  const supabase = await createClient();
+  const [gastos, personas] = await Promise.all([
+    supabase.rpc("gastos_casa", { desde, hasta }).limit(POR_PAGINA),
+    supabase.rpc("personas_casa"),
+  ]);
+  const error = gastos.error ?? personas.error;
+  if (error) return { gastos: [], personas: [], error: error.message };
+
+  const filas = (gastos.data ?? []) as GastoCasa[];
+  // Con la página llena puede haber más, y el total mentiría.
+  if (filas.length >= POR_PAGINA) {
+    return { gastos: [], personas: [], error: "Hay demasiados gastos en este mes." };
+  }
+  return {
+    // `numeric` puede llegar como string según el driver.
+    gastos: filas.map((g) => ({ ...g, monto: Number(g.monto) })),
+    personas: (personas.data ?? []) as PersonaCasa[],
+    error: null,
+  };
+}
+
+/** Todas las cuentas y sus permisos. La base sólo se las da al administrador. */
+export async function traerPersonas(): Promise<{
+  personas: Persona[];
+  error: string | null;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("listar_personas");
+  if (error) return { personas: [], error: error.message };
+  return { personas: (data ?? []) as Persona[], error: null };
 }

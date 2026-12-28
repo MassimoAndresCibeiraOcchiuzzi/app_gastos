@@ -15,6 +15,7 @@ import {
 } from "@/lib/consultas";
 import { esComercioFijo } from "@/lib/fijos";
 import { leerMesCierre, leerSaldos, lineaDolares } from "@/lib/saldos";
+import { traerPermisos } from "@/lib/persona-servidor";
 import { aplicarReglas } from "@/lib/reglas";
 import {
   LARGO_FIRMA_PDF,
@@ -55,6 +56,16 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user) return error("Se cerró tu sesión. Volvé a entrar.", 401);
+
+  try {
+    const permisos = await traerPermisos(supabase, user.id);
+    if (!permisos?.activo || !permisos.puede_importar) {
+      return error("Tu cuenta no puede importar resúmenes.", 403);
+    }
+  } catch (e) {
+    console.error("[importar]", e);
+    return error("No pudimos verificar tus permisos. Probá de nuevo en un rato.", 503);
+  }
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return error("Falta configurar ANTHROPIC_API_KEY en el servidor.", 500);

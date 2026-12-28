@@ -12,6 +12,8 @@ type ContextoMovimientos = ReturnType<typeof useCategorias> & {
   reglas: ReglaCategoria[];
   /** Patrones de los comercios marcados como gasto fijo. */
   fijos: string[];
+  /** Vive en la casa: puede marcar gastos de la casa. */
+  enCasa: boolean;
 };
 
 const Contexto = createContext<ContextoMovimientos | null>(null);
@@ -29,17 +31,19 @@ export default function ProveedorMovimientos({
   cuentasConocidas,
   reglas,
   fijos,
+  enCasa,
   children,
 }: {
   categoriasIniciales: CategoriaUsuario[];
   cuentasConocidas: string[];
   reglas: ReglaCategoria[];
   fijos: string[];
+  enCasa: boolean;
   children: React.ReactNode;
 }) {
   const categorias = useCategorias(categoriasIniciales);
   return (
-    <Contexto.Provider value={{ ...categorias, cuentasConocidas, reglas, fijos }}>
+    <Contexto.Provider value={{ ...categorias, cuentasConocidas, reglas, fijos, enCasa }}>
       {children}
     </Contexto.Provider>
   );

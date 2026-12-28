@@ -1,5 +1,3 @@
-import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import {
   traerCategoriasUsuario,
   traerMeta,
@@ -33,6 +31,7 @@ import {
   sumarMeses,
   ultimosMeses,
 } from "@/lib/formato";
+import { exigirPersona } from "@/lib/persona-servidor";
 
 export const metadata = { title: "Dashboard" };
 
@@ -45,12 +44,7 @@ export default async function Dashboard({
 }: {
   searchParams: Promise<{ mes?: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) redirect("/login");
+  const { email, permisos } = await exigirPersona();
 
   const { mes: mesPedido } = await searchParams;
   const mesDeHoy = mesActual();
@@ -126,8 +120,8 @@ export default async function Dashboard({
 
   return (
     <main className="viz mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-8">
-      <Encabezado email={user.email} />
-      <Navegacion mes={mes} />
+      <Encabezado email={email} permisos={permisos} />
+      <Navegacion mes={mes} permisos={permisos} />
       <SelectorMes mes={mes} mesDeHoy={mesDeHoy} />
 
       {error ? (

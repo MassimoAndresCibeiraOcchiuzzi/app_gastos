@@ -29,6 +29,7 @@ import {
   type Metodo,
   type TotalResumen,
 } from "@/lib/extraccion";
+import { admiteCasa } from "@/lib/casa";
 import { admiteFijo, type PedidoFijo } from "@/lib/fijos";
 import { claveComercio, type PedidoRegla } from "@/lib/reglas";
 import { calcularChecksum, type Checksum } from "@/lib/checksum";
@@ -73,6 +74,8 @@ type Fila = {
    * antes. Si la cambiás, se aprende; si no, no se toca nada.
    */
   fijoSugerido: boolean;
+  /** Casilla "Gasto de la casa". Siempre arranca destildada. */
+  casa: boolean;
   /**
    * El ajuste neteado de impuestos. No es un consumo: su tipo queda fijo en
    * egreso y su monto puede ser negativo (más devoluciones que percepciones).
@@ -124,6 +127,7 @@ function aFila(item: ItemExtraido, id: number, fechaImputacion: string): Fila {
     recordar: true,
     fijo: item.esFijo === true,
     fijoSugerido: item.esFijo === true,
+    casa: false,
     aviso: item.aviso,
   };
 }
@@ -171,6 +175,7 @@ function aFilaAjuste(ajuste: Ajuste, id: number, fechaImputacion: string): Fila 
     recordar: false,
     fijo: false,
     fijoSugerido: false,
+    casa: false,
     esAjuste: true,
   };
 }
@@ -198,6 +203,7 @@ function aFilaDolares(
     recordar: false,
     fijo: false,
     fijoSugerido: false,
+    casa: false,
     esAjuste: true,
     esDolares: true,
     aviso: dolares.aviso,
@@ -207,9 +213,12 @@ function aFilaDolares(
 export default function ImportarPdf({
   mesPorDefecto,
   categoriasIniciales,
+  enCasa,
 }: {
   mesPorDefecto: string;
   categoriasIniciales: CategoriaUsuario[];
+  /** Vive en la casa: puede marcar gastos de la casa. */
+  enCasa: boolean;
 }) {
   const { nombres: categorias, crear: crearCategoria } =
     useCategorias(categoriasIniciales);
@@ -443,6 +452,7 @@ export default function ImportarPdf({
       fecha: f.fecha,
       // El monto es siempre el del resumen: la marca de fijo no lo toca.
       es_fijo: f.fijo && admiteFijo(f.tipo, f.categoria),
+      es_casa: f.casa && admiteCasa(f.tipo, f.categoria),
       // Si el monto puede ser negativo lo decide el servidor, por categoría y
       // tipo (ver `admiteMontoNegativo`): el ajuste ya viaja como egreso de
       // "Ajustes tarjeta".
@@ -656,6 +666,19 @@ export default function ImportarPdf({
                 <span className="opacity-60"> (lo marcaste como fijo antes)</span>
               )}
             </span>
+          </label>
+        )}
+
+        {enCasa && !fila.esAjuste && admiteCasa(fila.tipo, fila.categoria) && (
+          <label className="mt-1.5 ml-[26px] flex cursor-pointer items-start gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={fila.casa}
+              onChange={(e) => editar(fila.id, "casa", e.target.checked)}
+              aria-label={`Gasto de la casa: ${fila.descripcion || "esta fila"}`}
+              className="mt-px h-3.5 w-3.5 shrink-0 accent-current"
+            />
+            <span>Gasto de la casa</span>
           </label>
         )}
 
