@@ -16,6 +16,7 @@ export default function BotonEliminar({
   descripcion: string;
 }) {
   const [abierto, setAbierto] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [eliminando, iniciarEliminacion] = useTransition();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -27,10 +28,14 @@ export default function BotonEliminar({
   }, [abierto]);
 
   function eliminar() {
-    const datos = new FormData();
-    datos.set("id", id);
+    setError(null);
     iniciarEliminacion(async () => {
-      await eliminarTransaccion(datos);
+      const resultado = await eliminarTransaccion(id);
+      // Si falló, el modal queda abierto con el motivo.
+      if (!resultado.ok) {
+        setError(resultado.error);
+        return;
+      }
       // Si se borró, la fila (y este modal) desaparecen con la revalidación.
       setAbierto(false);
     });
@@ -40,7 +45,10 @@ export default function BotonEliminar({
     <>
       <button
         type="button"
-        onClick={() => setAbierto(true)}
+        onClick={() => {
+          setError(null);
+          setAbierto(true);
+        }}
         disabled={eliminando}
         aria-label={`Eliminar ${descripcion}`}
         title="Eliminar"
@@ -69,6 +77,11 @@ export default function BotonEliminar({
               “{descripcion}” se borra y no se puede deshacer.
             </p>
           </div>
+          {error && (
+            <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">
+              {error}
+            </p>
+          )}
           <div className="flex justify-end gap-2">
             <button
               type="button"

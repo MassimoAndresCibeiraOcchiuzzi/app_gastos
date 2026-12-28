@@ -253,15 +253,30 @@ export async function importarTransacciones(
   return { ok: true, importadas: filas.length, reglasGuardadas };
 }
 
-export async function eliminarTransaccion(formData: FormData): Promise<void> {
-  const id = String(formData.get("id") ?? "");
-  if (id === "") return;
+export type ResultadoEliminarTransaccion = { ok: true } | { ok: false; error: string };
+
+/**
+ * Borra una transacción. La política de RLS limita el delete a las filas
+ * propias. Una que ya no existe no es un error: el resultado es el pedido.
+ */
+export async function eliminarTransaccion(
+  id: string,
+): Promise<ResultadoEliminarTransaccion> {
+  if (typeof id !== "string" || !UUID.test(id)) {
+    return { ok: false, error: "No encontramos esa transacción." };
+  }
 
   const supabase = await createClient();
-  // La política de RLS ya limita el delete a las filas propias.
-  await supabase.from("transacciones").delete().eq("id", id);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: "Se cerró tu sesión. Volvé a entrar." };
+
+  const { error } = await supabase.from("transacciones").delete().eq("id", id);
+  if (error) return { ok: false, error: `No se pudo eliminar: ${error.message}` };
 
   revalidar();
+  return { ok: true };
 }
 
 /** "layout" alcanza a todas las pantallas, no sólo a la lista. */
