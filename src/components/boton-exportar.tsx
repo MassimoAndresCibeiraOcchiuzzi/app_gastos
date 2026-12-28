@@ -89,10 +89,9 @@ export default function BotonExportar({ mes }: { mes: string }) {
     try {
       const respuesta = await fetch(ruta);
 
-      // Si venció la sesión, el proxy redirige al login: sin este chequeo
-      // terminaríamos compartiendo el HTML del login con nombre .csv.
-      if (respuesta.redirected) {
-        window.location.href = respuesta.url;
+      // Si venció la sesión, el servidor responde 401: a entrar de nuevo.
+      if (respuesta.status === 401) {
+        window.location.assign("/login");
         return;
       }
       if (!respuesta.ok) throw new Error(String(respuesta.status));

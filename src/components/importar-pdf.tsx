@@ -291,12 +291,6 @@ export default function ImportarPdf({
         body: datos,
       });
 
-      // Si venció la sesión, el proxy redirige al login.
-      if (respuesta.redirected) {
-        window.location.assign(respuesta.url);
-        return;
-      }
-
       const cuerpo = await respuesta.json().catch(() => null);
 
       // Este mismo archivo ya se importó: no es un error, es una pregunta.
