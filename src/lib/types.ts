@@ -16,6 +16,8 @@ export type Transaccion = {
    * todavía no se corrió ese SQL, la columna no viene.
    */
   es_fijo?: boolean;
+  /** Gasto de la casa (supabase/casa.sql): lo ven quienes viven en ella. */
+  es_casa?: boolean;
   usuario_id: string;
   created_at: string;
 };

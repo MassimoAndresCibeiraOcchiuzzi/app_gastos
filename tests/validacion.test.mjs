@@ -25,6 +25,7 @@ test("validarTransaccion normaliza una entrada correcta", () => {
     categoria: "Comida",
     cuenta: "Efectivo",
     es_fijo: false,
+    es_casa: false,
   });
 });
 
@@ -112,7 +113,7 @@ test("aFilaTransaccion no arrastra campos extra que mande el cliente", () => {
   const r = validarTransaccion({ ...base, permitirMontoNegativo: true, x: 1 });
   const fila = aFilaTransaccion(r.valor, "u1", "pdf");
   assert.deepEqual(Object.keys(fila).sort(), [
-    "categoria", "cuenta", "descripcion", "es_fijo", "fecha", "monto", "origen", "tipo", "usuario_id",
+    "categoria", "cuenta", "descripcion", "es_casa", "es_fijo", "fecha", "monto", "origen", "tipo", "usuario_id",
   ]);
 });
 
@@ -165,6 +166,7 @@ test("aFilaTransaccion agrega el usuario y el origen", () => {
   assert.deepEqual(aFilaTransaccion(valor, "u-1", "pdf"), {
     ...valor,
     es_fijo: false,
+    es_casa: false,
     usuario_id: "u-1",
     origen: "pdf",
   });
@@ -208,4 +210,16 @@ test("el monto precargado al editar se vuelve a leer igual", async () => {
     const texto = monto.toFixed(2).replace(".", ",");
     assert.equal(parsearMonto(texto), monto, texto);
   }
+});
+
+test("es_casa: sólo en egresos que no son el ajuste, y siempre explícito", () => {
+  const casa = (extra) => {
+    const r = validarTransaccion({ ...base, es_casa: true, ...extra });
+    return aFilaTransaccion(r.valor, "u", "manual").es_casa;
+  };
+  assert.equal(casa({}), true);
+  assert.equal(casa({ tipo: "ingreso" }), false);
+  assert.equal(casa({ categoria: "Ajustes tarjeta", monto: "-10" }), false);
+  assert.equal(casa({ es_casa: undefined }), false);
+  assert.equal(casa({ es_casa: "true" }), false);
 });
