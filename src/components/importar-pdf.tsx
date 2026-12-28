@@ -1042,7 +1042,7 @@ function neto(filas: Fila[]): number {
  * Es el número que tiene que coincidir con el saldo del resumen.
  */
 function totalADebitar(filas: Fila[]): number {
-  return -neto(filas);
+  return redondearCentavos(-neto(filas));
 }
 
 /** Una fila de la tabla de la validación: etiqueta a la izquierda, monto a la derecha. */
