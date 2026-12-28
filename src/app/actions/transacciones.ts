@@ -182,12 +182,17 @@ export type ResultadoImportacion =
  * recordar; `fijos`, las casillas "Gasto fijo" que cambió respecto de lo
  * sugerido. Se guardan después de las filas; si fallan, la importación igual
  * salió bien y sólo no se recuerdan.
+ *
+ * `esReintento` va en true cuando el intento anterior se cortó sin respuesta.
+ * Ese intento pudo haber guardado todo: si el hash ya está registrado, no se
+ * importa otra vez.
  */
 export async function importarTransacciones(
   entradas: EntradaTransaccion[],
   hashResumen?: string,
   reglas: PedidoRegla[] = [],
   fijos: PedidoFijo[] = [],
+  esReintento = false,
 ): Promise<ResultadoImportacion> {
   if (!Array.isArray(entradas) || entradas.length === 0) {
     return { ok: false, error: "No hay filas para importar." };
@@ -207,6 +212,27 @@ export async function importarTransacciones(
 
   if (!user) {
     return { ok: false, error: "Se cerró tu sesión. Volvé a entrar." };
+  }
+
+  if (esReintento === true && esHashValido(hashResumen)) {
+    const { data: previo, error: errorPrevio } = await supabase
+      .from("resumenes_importados")
+      .select("hash")
+      .eq("hash", hashResumen)
+      .maybeSingle();
+    if (errorPrevio) {
+      return {
+        ok: false,
+        error: `No pudimos comprobar si el intento anterior se guardó, así que no importamos de nuevo: ${errorPrevio.message}`,
+      };
+    }
+    if (previo) {
+      return {
+        ok: false,
+        error:
+          "El intento anterior sí se guardó, aunque se cortó la conexión. No lo importes de nuevo: los movimientos ya están en Movimientos.",
+      };
+    }
   }
 
   const filas = [];

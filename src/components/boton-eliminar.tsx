@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { eliminarTransaccion } from "@/app/actions/transacciones";
+import { llamarAccion } from "@/lib/accion";
 
 /**
  * La × de cada fila de Movimientos: pide confirmación en un modal propio (nada
@@ -30,7 +31,7 @@ export default function BotonEliminar({
   function eliminar() {
     setError(null);
     iniciarEliminacion(async () => {
-      const resultado = await eliminarTransaccion(id);
+      const resultado = await llamarAccion(() => eliminarTransaccion(id));
       // Si falló, el modal queda abierto con el motivo.
       if (!resultado.ok) {
         setError(resultado.error);

@@ -6,6 +6,7 @@ import type { ReglaCategoria } from "@/lib/reglas";
 import type { CategoriaUsuario } from "@/lib/types";
 import type { ResultadoEliminar } from "@/app/actions/categorias";
 import { eliminarRegla } from "@/app/actions/reglas";
+import { llamarAccion } from "@/lib/accion";
 
 /**
  * Modal para ver y borrar las categorías personalizadas. Las 8 del sistema no
@@ -211,7 +212,7 @@ function ReglasPorComercio({ reglas }: { reglas: ReglaCategoria[] }) {
   async function borrar(regla: ReglaCategoria) {
     setBorrando(regla.id);
     setError(null);
-    const resultado = await eliminarRegla(regla.id);
+    const resultado = await llamarAccion(() => eliminarRegla(regla.id));
     setBorrando(null);
     if (resultado.ok) {
       setBorradas((b) => new Set(b).add(regla.id));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { nombreArchivoExport, nombreArchivoExportMes } from "@/lib/csv";
 import { esMesValido, hoyISO, nombreMes } from "@/lib/formato";
 import { CAMPO } from "@/lib/ui";
@@ -48,6 +49,7 @@ export default function BotonExportar({ mes }: { mes: string }) {
   const [estado, setEstado] = useState<Estado>("listo");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const uid = useId();
+  const router = useRouter();
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -91,7 +93,7 @@ export default function BotonExportar({ mes }: { mes: string }) {
 
       // Si venció la sesión, el servidor responde 401: a entrar de nuevo.
       if (respuesta.status === 401) {
-        window.location.assign("/login");
+        router.push("/login");
         return;
       }
       if (!respuesta.ok) throw new Error(String(respuesta.status));

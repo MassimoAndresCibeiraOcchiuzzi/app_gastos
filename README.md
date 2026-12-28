@@ -693,6 +693,7 @@ Abrir http://localhost:3000 → redirige a `/login`.
 | `src/lib/consultas.ts` | Lectura de transacciones, paginada con orden total (desempate por `id`) |
 | `src/lib/agregados.ts` | Totales por tipo, por categoría y por mes |
 | `src/lib/categorias.ts` | Categorías del sistema, su color y el largo máximo |
+| `src/lib/accion.ts` | Llamar a una server action sin que un corte de conexión rompa la pantalla |
 | `src/lib/formato.ts` | Pesos, fechas y navegación de meses |
 | `tests/` | Tests de esa lógica (`npm test`) |
 | `src/app/error.tsx` | Pantalla de error de cualquier sección (con "Reintentar") |
