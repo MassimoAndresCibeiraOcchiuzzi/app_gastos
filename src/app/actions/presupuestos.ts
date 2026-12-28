@@ -38,8 +38,18 @@ export async function guardarPresupuestos(
   if (!user) return { ok: false, error: "Se cerró tu sesión. Volvé a entrar." };
 
   // Las categorías que se pueden presupuestar se leen acá, no se toman del
-  // cliente. Si la tabla de propias no existe, quedan sólo las del sistema.
-  const { data: propias } = await supabase.from("categorias").select("nombre");
+  // cliente. Si no se pueden leer las propias y el formulario trae alguna, se
+  // avisa: `validarPresupuestos` la descartaría y parecería guardada.
+  const { data: propias, error: errorPropias } = await supabase
+    .from("categorias")
+    .select("nombre");
+  const sistema: readonly string[] = CATEGORIAS_CONSUMO;
+  if (errorPropias && entradas.some((e) => !sistema.includes(e?.categoria))) {
+    return {
+      ok: false,
+      error: "No pudimos leer tus categorías, así que no guardamos nada. Probá de nuevo.",
+    };
+  }
   const validas = [
     ...CATEGORIAS_CONSUMO,
     ...(propias ?? []).map((c: { nombre: string }) => c.nombre),
