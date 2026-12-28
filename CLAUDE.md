@@ -37,8 +37,9 @@ Antes de dar algo por terminado: los cuatro primeros en verde.
 - Nunca ejecutes SQL de escritura contra la base real.
 
 ## Importación de resúmenes (lo más delicado)
-- Lo importado en pesos cierra al centavo contra el SALDO ACTUAL
-  (`src/lib/checksum.ts`, bloqueante).
+- Lo importado en pesos (con pesosParaDolares incluido) cierra al centavo
+  contra SALDO ACTUAL − saldoNoCubierto (`src/lib/checksum.ts`). Si no
+  cierra, bloquea hasta tildar "Revisé la diferencia, importar igual".
 - Importes y signos los parsea el código (`parseImporteBanco`), nunca la
   IA. Saldos, pago y mes de cierre se leen del texto de unpdf
   (`src/lib/saldos.ts`).
@@ -46,7 +47,8 @@ Antes de dar algo por terminado: los cuatro primeros en verde.
   importa saldoNoCubierto = saldoAnterior − pagoBruto.
 - Los tests de saldos y cierre usan el texto completo de unpdf
   (`tests/fixtures/patagonia-*.txt`), no líneas sueltas.
-- Detalle: README, "Sobre la importación".
+- Detalle: README, desde "Sobre la importación" hasta "Qué fecha se
+  guarda" (son cinco secciones seguidas).
 
 ## Reglas
 - Repo público: nunca commitees datos reales (resúmenes, nombres,
