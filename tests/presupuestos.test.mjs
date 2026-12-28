@@ -78,6 +78,14 @@ test("progresoPresupuestos: el margen evita avisar por poco", () => {
   assert.equal(pasado[0].estado, "adelantado"); // 50 > 39 + 10
 });
 
+test("progresoPresupuestos: pasarse por menos de medio punto también es excedido", () => {
+  const con = (monto_mensual) =>
+    progresoPresupuestos(transacciones, "2026-09", [{ categoria: "Transporte", monto_mensual }], 100)[0];
+  assert.equal(con(9970).porcentaje, 100); // gastó 10000
+  assert.equal(con(9970).estado, "excedido");
+  assert.equal(con(10000).estado, "en-ritmo"); // justo el tope: no se pasó
+});
+
 test("progresoPresupuestos: excedido gana, también con el mes cerrado", () => {
   const p = [{ categoria: "Salud", monto_mensual: 100000 }];
   const [f] = progresoPresupuestos(transacciones, "2026-09", p, 100);

@@ -55,8 +55,14 @@ export function avanceDelMes(mes: string, hoy: string): number {
   return Math.round((dia / diasDelMes(mes)) * 100);
 }
 
-function estadoDe(porcentaje: number, avance: number): EstadoPresupuesto {
-  if (porcentaje > 100) return "excedido";
+function estadoDe(
+  gastado: number,
+  presupuesto: number,
+  porcentaje: number,
+  avance: number,
+): EstadoPresupuesto {
+  // Con los montos y no con el porcentaje, que está redondeado: 100,4% da 100.
+  if (gastado > presupuesto) return "excedido";
   // Sólo con el mes a medio camino: uno cerrado ya no tiene ritmo, y uno
   // futuro (avance 0) no empezó.
   const aMedioCamino = avance > 0 && avance < 100;
@@ -91,7 +97,7 @@ export function progresoPresupuestos(
         gastado,
         porcentaje,
         restante: redondearCentavos(p.monto_mensual - gastado),
-        estado: estadoDe(porcentaje, avance),
+        estado: estadoDe(gastado, p.monto_mensual, porcentaje, avance),
       };
     })
     .sort(
