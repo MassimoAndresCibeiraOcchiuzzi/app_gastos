@@ -90,6 +90,18 @@ option {
   color: var(--foreground);
 }
 
+/* Fecha y mes en iPhone: con su aspecto nativo, Safari de iOS les cambia el
+   box-sizing a content-box y les pone un ancho y un alto mínimos propios. Con
+   width: 100%, el padding y el borde se suman por afuera y el campo se sale de
+   la tarjeta. Es un ajuste interno de Safari que pisa min-width y box-sizing:
+   sólo se evita sacando el aspecto nativo. El selector de fecha se abre igual. */
+@layer base {
+  input:is([type="date"], [type="month"]) {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+}
+
 /* ----------------------------------------------------------- animaciones
  * Sutiles y cortas. La entrada de <main> se dispara en cada navegación
  * (App Router remonta main), así que da la sensación de transición entre
