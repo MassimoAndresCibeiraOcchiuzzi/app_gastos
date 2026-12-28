@@ -4,9 +4,9 @@ PWA de control de gastos personales — **Next.js 16 (App Router) + TypeScript +
 
 Registrás ingresos y egresos (a mano o importando el PDF de un resumen de
 tarjeta/banco), los ves por mes con su resumen y un dashboard de gráficos, y
-podés exportar todo a CSV. Cada usuario entra con un magic link por email y sólo
-ve sus propios datos (Row Level Security en Supabase). Es instalable como app en
-el celular.
+podés exportar todo a CSV. Cada usuario entra con email y contraseña y
+sólo ve sus propios datos (Row Level Security en Supabase). Es instalable como app
+en el celular.
 
 **Cómo está organizado este README:** primero el estado por fases y las notas de
 diseño de las partes que no son obvias (importación de PDF, checksum, impuestos);
@@ -20,7 +20,7 @@ una guía de [cómo agregar una funcionalidad nueva](#cómo-agregar-una-funciona
 
 - [x] Proyecto Next.js con App Router, TypeScript y Tailwind
 - [x] Conexión a Supabase (`@supabase/supabase-js` + `@supabase/ssr`)
-- [x] Login por email con magic link
+- [x] Login con email y contraseña, o con un link por email. No crea cuentas
 - [x] Tabla `transacciones` con RLS (SQL en `supabase/schema.sql`)
 - [x] PWA instalable (manifest + íconos + service worker)
 
@@ -633,7 +633,29 @@ Supabase Dashboard → **Authentication → URL Configuration**:
 - Site URL: `http://localhost:3000`
 - Redirect URLs: agregar `http://localhost:3000/**`
 
-### 4. Correr
+### 4. Cuentas
+
+La app no crea cuentas. Las da de alta quien administra el proyecto, en Supabase:
+
+1. **Authentication → Users → Add user**: email y una contraseña inicial.
+2. En la configuración de Authentication, apagá **Allow new users to sign up**.
+   Sin esto, cualquiera puede registrarse llamando directo a la API de Supabase,
+   aunque la app no lo ofrezca.
+
+Cada uno cambia su contraseña con el botón "Contraseña". Si la olvida, entra con
+un link y crea otra. Sin un servidor SMTP propio, Supabase sólo manda esos links
+a los miembros del equipo del proyecto.
+
+Si a alguien no le llega el link, la contraseña se cambia desde el SQL Editor
+([respuesta de Supabase](https://github.com/orgs/supabase/discussions/25977)):
+
+```sql
+update auth.users
+   set encrypted_password = crypt('contraseña nueva', gen_salt('bf'))
+ where email = 'email de la cuenta';
+```
+
+### 5. Correr
 
 ```bash
 npm run dev
@@ -649,7 +671,7 @@ Abrir http://localhost:3000 → redirige a `/login`.
 | `src/lib/supabase/server.ts` | Cliente para Server Components / Route Handlers |
 | `src/lib/supabase/middleware.ts` | Refresco de sesión + protección de rutas |
 | `src/proxy.ts` | Engancha lo anterior a cada request (ex `middleware.ts`) |
-| `src/app/login/` | Pantalla de login (magic link) |
+| `src/app/login/` | Pantalla de login (contraseña, o magic link) |
 | `src/app/auth/callback/route.ts` | Canje del `?code=` del magic link (PKCE) |
 | `src/app/auth/confirm/route.ts` | Alternativa con `token_hash` (ver abajo) |
 | `src/app/page.tsx` | Movimientos: resumen + alta + lista del mes |
@@ -693,6 +715,8 @@ Abrir http://localhost:3000 → redirige a `/login`.
 | `src/lib/consultas.ts` | Lectura de transacciones, paginada con orden total (desempate por `id`) |
 | `src/lib/agregados.ts` | Totales por tipo, por categoría y por mes |
 | `src/lib/categorias.ts` | Categorías del sistema, su color y el largo máximo |
+| `src/lib/acceso.ts` | Reglas de la contraseña, errores del login y a dónde ir después de entrar |
+| `src/components/boton-contrasena.tsx` | Modal para crear o cambiar la contraseña |
 | `src/lib/accion.ts` | Llamar a una server action sin que un corte de conexión rompa la pantalla |
 | `src/lib/formato.ts` | Pesos, fechas y navegación de meses |
 | `tests/` | Tests de esa lógica (`npm test`) |
